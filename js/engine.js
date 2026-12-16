@@ -22,10 +22,8 @@ export async function loadAssets(base, onProgress) {
   const tick = () => { done++; onProgress && onProgress(done / total); };
   const img = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error("missing " + url); return createImageBitmap(await r.blob()); };
   for (const n of BG_NAMES) jobs.push(img(`${base}assets/bg_${n}.jpg`).then((b) => { out.bg[n] = b; tick(); }));
-  for (const n of SPRITE_NAMES) jobs.push(img(`${base}assets/${n}.webp`).then((b) => {
-    const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0);
-    out.spr[n] = { c, w: b.width, h: b.height }; tick();
-  }));
+  // keep sprites as ImageBitmaps (not canvases): phones can drop the backing store of many big canvases, which made sprites vanish
+  for (const n of SPRITE_NAMES) jobs.push(img(`${base}assets/${n}.webp`).then((b) => { out.spr[n] = { c: b, w: b.width, h: b.height }; tick(); }));
   jobs.push(fetch(`${base}assets/tpl_words.json`).then((r) => r.json()).then((j) => { out.words = j; tick(); }));
   jobs.push(fetch(`${base}assets/vo_tpl.mp3`).then((r) => r.arrayBuffer()).then((b) => { out.tpl = b; tick(); }));
   await Promise.all(jobs);
