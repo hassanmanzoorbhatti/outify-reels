@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from "../vendor/mp4-muxer.mjs";
 import { SR } from "./audio.js";
-import { FPS } from "./engine.js";
+const FPS = 30;
 
 export const supported = () => typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined";
 const yieldUI = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });

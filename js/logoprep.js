@@ -115,9 +115,23 @@ function card(img) {
   x.save(); rr(x, B, B, c.width, c.height, R); x.clip(); x.drawImage(c, B, B); x.restore(); return o;
 }
 function asIs(img) {
-  const s = rgbaOf(img), a = new Float32Array(s.w * s.h); for (let i = 0; i < a.length; i++) a[i] = s.d[i * 4 + 3] / 255;
-  const [x0, y0, x1, y1] = bboxOf(a, s.w, s.h, 0.03), c = document.createElement("canvas"); c.width = x1 - x0; c.height = y1 - y0;
-  c.getContext("2d").drawImage(s.c, -x0, -y0); return c;
+  // keep the logo exactly as supplied. Transparent PNG: untouched. Opaque with a plain light background: only that outer background is removed (no outline, no box).
+  const s = rgbaOf(img), { w, h, d } = s, n = w * h; let opaque = true;
+  for (let i = 0; i < n; i++) if (d[i * 4 + 3] < 251) { opaque = false; break; }
+  const out = document.createElement("canvas"); out.width = w; out.height = h; const ox = out.getContext("2d"), id = ox.createImageData(w, h); id.data.set(d);
+  if (opaque) {
+    const light = (i) => Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) > 232, seen = new Uint8Array(n), st = [];
+    const push = (p) => { if (!seen[p] && light(p)) { seen[p] = 1; st.push(p); } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    let cnt = 0;
+    while (st.length) { const p = st.pop(), x = p % w, y = (p / w) | 0; cnt++; id.data[p * 4 + 3] = 0;
+      if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (y > 0) push(p - w); if (y < h - 1) push(p + w); }
+    if (cnt < n * 0.02) id.data.set(d); // no real background found: leave as is
+  }
+  ox.putImageData(id, 0, 0);
+  const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = id.data[i * 4 + 3] / 255;
+  const [x0, y0, x1, y1] = bboxOf(a, w, h, 0.03), c = document.createElement("canvas"); c.width = x1 - x0; c.height = y1 - y0;
+  c.getContext("2d").drawImage(out, -x0, -y0); return c;
 }
 /** guess: light lettering -> badge, otherwise sticker */
 export function autoMode(img) {

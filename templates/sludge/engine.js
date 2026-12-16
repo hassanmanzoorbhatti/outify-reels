@@ -511,7 +511,7 @@ export class Reel {
     mx.drawImage(this.vig, 0, 0, this.PW, this.PH);
     mx.setTransform(this.k, 0, 0, this.k, 0, 0);
     // persistent logo
-    const lp = clamp01((t - 0.1) / 0.5); let lb = 0;
+    const lp = 1; let lb = 0; // logo is fully visible from frame 0 so video thumbnails show it
     for (const bt of this.logoBumps) { const d = t - bt; if (d >= 0 && d < 0.7) lb += 0.14 * Math.exp(-d * 6) * Math.sin(d * 16); }
     const ls = (this.logoW / this.logo.width) * spring(lp) * (1 + lb), la = Math.min(1, lp * 4);
     this.drawSpr(mx, this.spr("sh|logo"), W / 2 + 2, 215 + 7, ls, 0, la * 0.8);

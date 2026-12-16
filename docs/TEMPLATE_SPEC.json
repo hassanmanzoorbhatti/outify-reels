@@ -1,0 +1,34 @@
+{
+  "goal": "Package a reel design as a Reel Maker web-app template so it can be dropped into templates/<id>/ and rendered in the browser (Canvas 2D + WebCodecs). The app swaps only: logo, business name, phone number, and the spoken business-name clip.",
+  "deliver": "ONE zip: templates/<id>/ (template.js, engine.js, poster.jpg 270x480, assets/...) plus NOTES.md. Browser JavaScript only (ES modules, no npm, no build step, no Python). Keep assets compressed: backgrounds .jpg, sprites .webp with alpha, total < 6 MB.",
+  "output": { "size": "1080x1920 logical, 30 fps, 9:16", "duration": "driven by the final voiceover length" },
+  "voice": {
+    "assets/vo_tpl.mp3": "template voiceover; wherever the business name is spoken the narrator says the two words 'business name'",
+    "assets/tpl_words.json": "forced-alignment of that audio: [{\"w\":\"word\",\"s\":startSeconds,\"e\":endSeconds}, ...] in lowercase; every 'business' followed by 'name' is a splice spot",
+    "app_does": "The app decodes vo_tpl.mp3, replaces each 'business name' with the uploaded name clip (trim, loudness match, energy-minimum cut points) and gives you edits=[[cutStart,cutEnd,insertedLen],...] in template time, plus dur (final seconds). Shift every later template-time anchor with: t' = t + sum(insertedLen - (cutEnd - cutStart)) for each edit where t >= cutEnd."
+  },
+  "template.js": "export default { id, title, blurb, duration:'~75s', poster:'poster.jpg', async load(base, onProgress){ /* fetch images, words, tpl mp3; return {words, tpl:ArrayBuffer, ...yourAssets} */ }, create(assets, opts){ return new Reel(assets, opts) } }",
+  "create(opts)": {
+    "name": "business name, UPPERCASE string (use for captions; wrap/shrink if long)",
+    "phone": "string exactly as it must appear (e.g. '07482 740535'); show it everywhere the phone appears",
+    "logo": "HTMLCanvasElement, transparent bg, 1200px wide (already prepared). Draw it as the persistent top logo (visible from frame 0 so video thumbnails show it), and on the van/signage if the design has one",
+    "logoW": "suggested on-screen logo width in px of 1080 (user adjustable)",
+    "edits": "see voice.app_does",
+    "dur": "final duration in seconds",
+    "k": "output scale (1 = 1080x1920, 0.667 = 720p, 0.5 = preview). Create canvases of round(1080*k) x round(1920*k) and draw with ctx.setTransform(k,0,0,k,0,0) so all coordinates stay in 1080x1920 units"
+  },
+  "Reel object must expose": {
+    "PW, PH": "canvas pixel size",
+    "DUR": "seconds",
+    "frame(t)": "synchronously draws the frame at time t (seconds) and RETURNS the canvas (a persistent canvas reused every call)",
+    "marks": "{ intro:1.0, phone:<time the phone number is on screen>, ... } labelled jump points for the preview scrubber"
+  },
+  "rules": [
+    "Everything must look identical to the original reel: same characters, icons, backgrounds, motion, transitions, captions and timing. Only logo, name, phone and name-clip timing change.",
+    "Keep sprites as ImageBitmap (do NOT copy them into canvases: phones drop big canvases and sprites vanish).",
+    "Pure function of t: no state that depends on frame order; frame(t) may be called out of order (scrubbing).",
+    "Fonts: load any font with FontFace from the template folder before first frame.",
+    "No network access other than relative fetches inside templates/<id>/."
+  ],
+  "reference_implementation": "templates/sludge/ in https://github.com/hassanmanzoorbhatti/outify-reels (engine.js, template.js). Match its structure."
+}
