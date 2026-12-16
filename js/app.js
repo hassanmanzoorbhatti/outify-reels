@@ -1,7 +1,7 @@
 import { TEMPLATES, baseOf } from "../templates/index.js";
 import { decodeMono, buildVoiceover, SR } from "./audio.js";
-import { prepareLogo, autoLogoW } from "./logoprep.js";
-import { encodeReel, supported } from "./encode.js";
+import { prepareLogo, autoLogoW } from "./logoprep.js?v=3";
+import { encodeReel, supported } from "./encode.js?v=3";
 import { icon, hydrate } from "./icons.js";
 import * as DB from "./db.js";
 import { pickMessage } from "./messages.js";
@@ -23,6 +23,8 @@ const tplById = (id) => TEMPLATES.find((t) => t.id === id);
 const ago = (t) => { const d = (Date.now() - t) / 60000; return d < 1 ? "just now" : d < 60 ? Math.floor(d) + " min ago" : d < 1440 ? Math.floor(d / 60) + " h ago" : Math.floor(d / 1440) + " d ago"; };
 
 // ------------------------------------------------ boot
+window.addEventListener("error", (e) => toast("Error: " + (e.message || "unknown")));
+window.addEventListener("unhandledrejection", (e) => toast("Error: " + (e.reason && e.reason.message || e.reason)));
 async function boot() {
   hydrate(); renderTemplates(); PWA.registerSW();
   if (!supported()) { $("goHint").textContent = "This browser can't encode video. Open in Chrome, Edge or Safari 16.4+."; $("goHint").classList.add("warn"); }
