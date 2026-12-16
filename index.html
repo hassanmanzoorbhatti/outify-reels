@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f7ff">
+<title>Reel Maker · FatStar</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234457ff'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="bar" id="loadbar"><i id="loadfill"></i></div>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="mark"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg></span><b>Reel Maker</b></div>
+    <span class="pill-tag">Radiator sludge · 9:16</span>
+  </header>
+
+  <section class="card">
+    <h2><span>1</span>Business</h2>
+    <label class="fld"><em>Business name</em><input id="name" type="text" placeholder="e.g. Lee Norris Ltd" autocomplete="off" autocapitalize="words"></label>
+    <label class="fld"><em>Phone number</em><input id="phone" type="tel" inputmode="tel" placeholder="07703 335583" autocomplete="off"></label>
+  </section>
+
+  <section class="card">
+    <h2><span>2</span>Logo &amp; voice</h2>
+    <div class="drop" id="logoDrop">
+      <input id="logoFile" type="file" accept="image/*" hidden>
+      <div class="thumb" id="logoThumb"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 16V5m0 0-4 4m4-4 4 4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="dtxt"><b>Logo</b><small id="logoInfo">PNG / JPG · white outline or transparent</small></div>
+      <button class="btn ghost" id="logoBtn" type="button">Choose</button>
+    </div>
+    <div id="logoOpts" class="hide">
+      <div class="chips" id="modeChips">
+        <button data-m="auto" class="on">Auto</button><button data-m="sticker">Outline</button><button data-m="badge">Navy badge</button>
+        <button data-m="circle">Circle</button><button data-m="card">Card</button><button data-m="asis">As is</button>
+      </div>
+      <div class="slide"><em>Logo size</em><input id="logoW" type="range" min="260" max="950" step="10" value="700"><b id="logoWv">700</b><button class="btn tiny" id="logoAuto" type="button">Auto</button></div>
+    </div>
+    <div class="drop" id="clipDrop">
+      <input id="clipFile" type="file" accept="audio/*,.mp3,.wav,.m4a" hidden>
+      <div class="thumb" id="clipThumb"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 10v4m4-7v10m4-13v16m4-12v8m4-5v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+      <div class="dtxt"><b>Name voice clip</b><small id="clipInfo">ElevenLabs mp3 saying the business name</small></div>
+      <button class="btn ghost" id="clipBtn" type="button">Choose</button>
+    </div>
+    <audio id="clipAudio" class="hide" controls></audio>
+  </section>
+
+  <section class="card hide" id="prevCard">
+    <h2><span>3</span>Check <small id="durInfo"></small></h2>
+    <div class="prevbox"><canvas id="prev"></canvas></div>
+    <div class="chips sm" id="marks"><button data-t="intro" class="on">Intro</button><button data-t="phone">Phone</button><button data-t="van">Van</button></div>
+    <input id="scrub" type="range" min="0" max="70" step="0.1" value="1">
+  </section>
+
+  <section class="card">
+    <h2><span id="stepN">3</span>Make reel</h2>
+    <div class="chips" id="qChips"><button data-k="1" class="on">HD 1080p</button><button data-k="0.6667">Fast 720p</button></div>
+    <button class="btn main" id="go" type="button" disabled>Generate reel</button>
+    <p class="hint" id="goHint">Add name, phone, logo and voice clip.</p>
+    <div id="prog" class="hide">
+      <div class="progtop"><canvas id="live"></canvas>
+        <div><b id="pct">0%</b><small id="eta">starting…</small><button class="btn ghost tiny" id="cancel" type="button">Cancel</button></div></div>
+      <div class="bar2"><i id="pfill"></i></div>
+      <p class="hint">Keep this tab open and the screen on. Rendering happens on your device.</p>
+    </div>
+  </section>
+
+  <section class="card hide" id="resCard">
+    <h2 class="ok"><span>✓</span>Reel ready <small id="resInfo"></small></h2>
+    <video id="vid" controls playsinline></video>
+    <div class="row">
+      <a class="btn main" id="dl" download>Download mp4</a>
+      <button class="btn ghost" id="share" type="button">Share</button>
+    </div>
+    <p class="hint" id="resNote"></p>
+    <div class="msg">
+      <em>WhatsApp message <small id="msgLen"></small></em>
+      <textarea id="msg" rows="4" readonly></textarea>
+      <div class="row"><button class="btn ghost" id="cpMsg" type="button">Copy message</button><button class="btn ghost" id="cpTel" type="button">Copy <span id="tel">+44…</span></button></div>
+    </div>
+  </section>
+  <footer>FatStar · renders in your browser, nothing is uploaded</footer>
+</div>
+<div class="toast" id="toast"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
