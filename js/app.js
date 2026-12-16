@@ -1,7 +1,7 @@
 import { TEMPLATES, baseOf } from "../templates/index.js";
 import { decodeMono, buildVoiceover, SR } from "./audio.js";
 import { prepareLogo, autoLogoW } from "./logoprep.js?v=3";
-import { encodeReel, supported } from "./encode.js?v=3";
+import { encodeReel, supported } from "./encode.js?v=4";
 import { icon, hydrate } from "./icons.js";
 import * as DB from "./db.js";
 import { pickMessage } from "./messages.js";
@@ -37,6 +37,13 @@ async function boot() {
   const bar = () => $("installBtn").classList.toggle("hide", PWA.isStandalone() || !(PWA.canPrompt() || PWA.isIOS()));
   PWA.onInstallable(bar); bar();
 }
+function freeAssets(o, seen = new Set()) {
+  if (!o || typeof o !== "object" || seen.has(o)) return; seen.add(o);
+  if (typeof ImageBitmap !== "undefined" && o instanceof ImageBitmap) { try { o.close(); } catch (e) {} return; }
+  if (o instanceof ArrayBuffer || ArrayBuffer.isView(o)) return;
+  for (const k of Object.keys(o)) freeAssets(o[k], seen);
+}
+function releaseAll() { for (const id of Object.keys(S.ready)) { freeAssets(S.assets[id]); delete S.assets[id]; delete S.ready[id]; } S.reel = null; }
 async function ensureTemplate(t, onP) {
   if (S.ready[t.id]) return;
   S.assets[t.id] = await t.load(baseOf(t), onP);
@@ -58,8 +65,10 @@ function renderTemplates() {
 $("tplList").addEventListener("click", async (e) => {
   const c = e.target.closest(".tpl"); if (!c) return; const id = c.dataset.id;
   if (S.sel.has(id)) { if (S.sel.size === 1) return toast("Keep at least one reel selected"); S.sel.delete(id); } else { S.sel.add(id); }
-  renderTemplates(); const t = tplById(id);
-  if (S.sel.has(id) && !S.ready[id]) { toast("Loading template…"); try { await ensureTemplate(t); } catch (er) { toast("Template failed to load"); S.sel.delete(id); renderTemplates(); } }
+  renderTemplates();
+  const f = firstTpl();
+  for (const rid of Object.keys(S.ready)) if (rid !== f.id) { freeAssets(S.assets[rid]); delete S.assets[rid]; delete S.ready[rid]; } // keep only one template in memory
+  if (!S.ready[f.id]) { toast("Loading template…"); try { S.reel = null; await ensureTemplate(f); } catch (er) { toast("Template failed to load"); } }
   refresh();
 });
 
@@ -120,68 +129,87 @@ function drawPrev() {
 }
 
 // ------------------------------------------------ generate
+const fileOf = (name, t) => `${slug(name)}_${t.id}.mp4`;
 async function generate() {
   if (S.busy) return; S.busy = true; $("go").disabled = true; $("prog").classList.remove("hide"); $("results").innerHTML = "";
   if ($("optNotify").checked) { const p = await PWA.askNotify(); if (p !== "granted") { $("optNotify").checked = false; localStorage.setItem("notify", "0"); } }
-  const name = bizName(), phone = fmtPhone($("phone").value), ids = [...S.sel], made = [];
+  const name = bizName(), phone = fmtPhone($("phone").value), ids = [...S.sel], logo = S.logoCanvas, logoW = S.logoW, k = S.k;
   let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (e) {}
-  S.abort = new AbortController();
+  S.abort = new AbortController(); let okN = 0, failed = [];
+  releaseAll(); // free memory from previews before the heavy work
   try {
     const live = $("live"); live.width = 144; live.height = 256; const lx = live.getContext("2d");
     for (let i = 0; i < ids.length; i++) {
-      const t = tplById(ids[i]); $("which").textContent = `Reel ${i + 1} of ${ids.length} · ${t.title}`;
-      const A = S.assets[t.id], vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip), dur = vo.samples.length / SR;
-      const reel = t.create(A, { name, phone, logo: S.logoCanvas, logoW: S.logoW, edits: vo.edits, dur, k: S.k });
-      const res = await encodeReel(reel, vo.samples, { bitrate: S.k === 1 ? 2_200_000 : 1_200_000, signal: S.abort.signal, onProgress: (p, sec, cv) => {
-        const tot = (i + p) / ids.length; $("pct").textContent = Math.round(tot * 100) + "%"; $("ringArc").style.strokeDashoffset = 103.7 * (1 - tot);
-        if (p > 0.02 && p < 1) { const left = (sec / p - sec) + (ids.length - i - 1) * (sec / p); $("eta").textContent = left > 90 ? Math.ceil(left / 60) + " min left" : Math.ceil(left) + " s left"; }
-        if (cv) lx.drawImage(cv, 0, 0, 144, 256);
-      } });
-      made.push({ t, res, dur });
+      const t = tplById(ids[i]); let done = false;
+      for (let attempt = 1; attempt <= 2 && !done; attempt++) {
+        $("which").textContent = `Reel ${i + 1} of ${ids.length} · ${t.title}${attempt > 1 ? " (retry)" : ""}`;
+        try {
+          await ensureTemplate(t);
+          const A = S.assets[t.id], vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip), dur = vo.samples.length / SR;
+          const reel = t.create(A, { name, phone, logo, logoW, edits: vo.edits, dur, k });
+          const res = await encodeReel(reel, vo.samples, { bitrate: k === 1 ? 2_200_000 : 1_200_000, signal: S.abort.signal, onProgress: (p, sec, cv) => {
+            const tot = (i + p) / ids.length; $("pct").textContent = Math.round(tot * 100) + "%"; $("ringArc").style.strokeDashoffset = 103.7 * (1 - tot);
+            if (p > 0.02 && p < 1) { const left = (sec / p - sec) + (ids.length - i - 1) * (sec / p); $("eta").textContent = left > 90 ? Math.ceil(left / 60) + " min left" : Math.ceil(left) + " s left"; }
+            if (cv) lx.drawImage(cv, 0, 0, 144, 256);
+          } });
+          await showOne(t, res, dur, name, phone, okN === 0); okN++; done = true;
+        } catch (e) {
+          if (e.message === "Cancelled") throw e;
+          console.error(e); releaseAll();
+          if (attempt === 2) { failed.push(t.title); addFailCard(t.title, e.message); }
+        }
+        releaseAll(); // free this template's memory before the next reel
+      }
     }
-    await finish(made, name, phone);
+    if (okN) { toast(okN > 1 ? `${okN} reels ready` : "Reel ready"); if ($("optNotify").checked && document.hidden) PWA.notify("Your reel is ready 🎬", `${rawName()} · ${okN} reel${okN > 1 ? "s" : ""}`); }
+    else toast("Could not make the reel on this phone");
   } catch (e) { if (e.message !== "Cancelled") { toast(e.message); console.error(e); } else toast("Cancelled"); }
-  finally { S.busy = false; lock && lock.release().catch(() => {}); $("prog").classList.add("hide"); $("ringArc").style.strokeDashoffset = 103.7; refresh(); }
+  finally { S.busy = false; lock && lock.release().catch(() => {}); $("prog").classList.add("hide"); $("ringArc").style.strokeDashoffset = 103.7; releaseAll(); try { await ensureTemplate(firstTpl()); } catch (e) {} refresh(); }
 }
 
-async function finish(made, name, phone) {
-  let pid = S.projectId;
+async function showOne(t, res, dur, name, phone, first) {
+  const results = $("results");
   if ($("optSave").checked) {
-    const key = slug(name) + "|" + phone.replace(/\D/g, "");
-    const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); pid = ex ? ex.id : DB.uid();
-    await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW,
-      clipBlob: S.clipBlob, clipName: S.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
-    for (const m of made) await DB.putReel({ id: DB.uid(), projectId: pid, templateId: m.t.id, title: m.t.title, blob: m.res.blob, size: m.res.blob.size, dur: m.dur, audio: m.res.audioCodec, created: Date.now() });
-    S.projectId = pid; refreshProjects(); $("projDot").classList.remove("hide");
+    try {
+      const key = slug(name) + "|" + phone.replace(/\D/g, "");
+      const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); const pid = ex ? ex.id : DB.uid();
+      await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW,
+        clipBlob: S.clipBlob, clipName: S.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
+      await DB.putReel({ id: DB.uid(), projectId: pid, templateId: t.id, title: t.title, blob: res.blob, size: res.blob.size, dur, audio: res.audioCodec, created: Date.now() });
+      S.projectId = pid; refreshProjects(); $("projDot").classList.remove("hide");
+    } catch (e) { console.warn("save failed", e); }
   }
-  renderResults(made.map((m) => ({ title: m.t.title, blob: m.res.blob, dur: m.dur, audio: m.res.audioCodec, file: `${slug(name)}_${m.t.id}.mp4` })), rawName(), phone);
-  const n = made.length; toast(n > 1 ? `${n} reels ready` : "Reel ready");
-  if ($("optNotify").checked && document.hidden) PWA.notify("Your reel is ready 🎬", `${rawName()} · ${n} reel${n > 1 ? "s" : ""}`);
+  if (first) { results.innerHTML = ""; }
+  addResultCard({ title: t.title, blob: res.blob, dur, audio: res.audioCodec, file: fileOf(name, t) });
+  if (first) addMessageCard(rawName(), phone);
+  const msg = $("msgCard"); if (msg) results.appendChild(msg); // keep message card last
+  if (first) results.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-
-function renderResults(items, name, phone) {
-  S.urls.forEach((u) => URL.revokeObjectURL(u)); S.urls = [];
-  const box = $("results"); box.innerHTML = "";
-  for (const it of items) {
-    const url = URL.createObjectURL(it.blob); S.urls.push(url);
-    const c = document.createElement("div"); c.className = "card rcard";
-    const warn = it.audio === "opus" ? "This browser used Opus audio. If WhatsApp has no sound, make the reel in Chrome." : !it.audio ? "This browser can't encode audio, so the reel has no sound. Use Chrome or Edge." : "";
-    c.innerHTML = `<h2 class="ok"><span class="num">${icon("check", 13)}</span>${esc(it.title)}<small>${mb(it.blob.size)} · ${it.dur.toFixed(0)}s</small></h2>
-      <video class="rvid" src="${url}" controls playsinline preload="metadata"></video>
-      <div class="row"><a class="btn main" href="${url}" download="${it.file}">${icon("download", 15)}Download</a><button class="btn ghost" data-share>${icon("share-2", 15)}Share</button></div>
-      ${warn ? `<p class="hint warn">${warn}</p>` : ""}`;
-    c.querySelector("[data-share]").addEventListener("click", () => shareBlob(it.blob, it.file));
-    box.appendChild(c);
-  }
-  const m = document.createElement("div"); m.className = "card rcard msg";
+function addFailCard(title, why) {
+  const c = document.createElement("div"); c.className = "card rcard";
+  c.innerHTML = `<h2><span class="num">${icon("x", 13)}</span>${esc(title)}<small>failed</small></h2><p class="hint warn">${esc(why)}. Try again with Fast 720p, with only this reel selected, and keep the screen on.</p>`;
+  const m = $("msgCard"); m ? $("results").insertBefore(c, m) : $("results").appendChild(c);
+}
+function addResultCard(it) {
+  const url = URL.createObjectURL(it.blob); S.urls.push(url);
+  const c = document.createElement("div"); c.className = "card rcard";
+  const warn = it.audio === "opus" ? "This browser used Opus audio. If WhatsApp has no sound, make the reel in Chrome." : !it.audio ? "This browser can't encode audio, so the reel has no sound. Use Chrome or Edge." : "";
+  c.innerHTML = `<h2 class="ok"><span class="num">${icon("check", 13)}</span>${esc(it.title)}<small>${mb(it.blob.size)} · ${it.dur.toFixed(0)}s</small></h2>
+    <video class="rvid" src="${url}" controls playsinline preload="metadata"></video>
+    <div class="row"><a class="btn main" href="${url}" download="${it.file}">${icon("download", 15)}Download</a><button class="btn ghost" data-share>${icon("share-2", 15)}Share</button></div>
+    ${warn ? `<p class="hint warn">${warn}</p>` : ""}`;
+  c.querySelector("[data-share]").addEventListener("click", () => shareBlob(it.blob, it.file));
+  const m = $("msgCard"); m ? $("results").insertBefore(c, m) : $("results").appendChild(c);
+}
+function addMessageCard(name, phone) {
+  const m = document.createElement("div"); m.className = "card rcard msg"; m.id = "msgCard";
   m.innerHTML = `<h2><span class="num">${icon("message-circle", 13)}</span>WhatsApp message<small id="msgLen"></small></h2>
     <textarea id="msg" rows="4" readonly></textarea>
     <div class="row"><button class="btn ghost" id="shuf">${icon("shuffle", 14)}New wording</button><button class="btn ghost" id="cpMsg">${icon("copy", 14)}Copy</button></div>
     <div class="row"><button class="btn ghost" id="cpTel">${icon("phone", 14)}Copy ${esc(intlPhone(phone) || "number")}</button></div>`;
-  box.appendChild(m);
+  $("results").appendChild(m);
   const set = () => { const t = pickMessage(name); $("msg").value = t; $("msgLen").textContent = t.length + " chars"; }; set();
   $("shuf").onclick = set; $("cpMsg").onclick = () => copy($("msg").value, "Message copied"); $("cpTel").onclick = () => copy(intlPhone(phone), "Number copied");
-  box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function shareBlob(blob, file) {
   try { const f = new File([blob], file, { type: "video/mp4" });

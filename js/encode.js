@@ -3,6 +3,7 @@ import { SR } from "./audio.js";
 const FPS = 30;
 
 export const supported = () => typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined";
+const withTimeout = (pr, ms, msg) => Promise.race([pr, new Promise((_, rj) => setTimeout(() => rj(new Error(msg)), ms))]);
 const yieldUI = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 
 async function pickVideo(w, h, bitrate) {
@@ -39,10 +40,10 @@ export async function encodeReel(reel, samples, { bitrate = 2_200_000, onProgres
     const cv = reel.frame(i / FPS);
     const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
     venc.encode(vf, { keyFrame: i % 60 === 0 }); vf.close();
-    while (venc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 4));
+    { const w0 = performance.now(); while (venc.encodeQueueSize > 6) { if (performance.now() - w0 > 30000) throw new Error("Video encoder stalled"); await new Promise((r) => setTimeout(r, 4)); } }
     if (i % 3 === 0) { onProgress && onProgress(i / total, (performance.now() - t0) / 1000, cv); await yieldUI(); }
   }
-  await venc.flush(); venc.close();
+  try { await withTimeout(venc.flush(), 45000, "Video encoder stalled"); } finally { try { venc.close(); } catch (e) {} }
   if (au) {
     const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { err = e; } });
     aenc.configure(au.cfg); const CH = 2048;
@@ -52,7 +53,7 @@ export async function encodeReel(reel, samples, { bitrate = 2_200_000, onProgres
       aenc.encode(ad); ad.close();
       if (aenc.encodeQueueSize > 20) await new Promise((r) => setTimeout(r, 2));
     }
-    await aenc.flush(); aenc.close();
+    try { await withTimeout(aenc.flush(), 30000, "Audio encoder stalled"); } finally { try { aenc.close(); } catch (e) {} }
   }
   if (err) throw err;
   muxer.finalize();
