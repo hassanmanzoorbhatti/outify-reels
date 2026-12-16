@@ -94,10 +94,11 @@ export class Reel {
   logoCard() {
     const x = this.ctx, lg = this.o.logo;
     if (!lg) { this.namePill("{NAME}", false, 130); return; }
-    let lw = clamp((440 * (this.o.logoW || 700)) / 700, 260, 640), lh = (lw * lg.height) / lg.width;
-    if (lh > 200) { lw *= 200 / lh; lh = 200; }
-    this.box(W / 2 - (lw + 40) / 2, 48, lw + 40, lh + 26, 34, "rgba(255,255,255,0.96)", [8, 14, 70]);
-    x.drawImage(lg, W / 2 - lw / 2, 61, lw, lh);
+    const boxed = this.o.logoBox === true;           // white box behind the logo is optional (off by default)
+    let lw = clamp(0.629 * (this.o.logoW || 700), 200, boxed ? 640 : 900), lh = (lw * lg.height) / lg.width;
+    const cap = boxed ? 200 : 280; if (lh > cap) { lw *= cap / lh; lh = cap; }
+    if (boxed) this.box(W / 2 - (lw + 40) / 2, 48, lw + 40, lh + 26, 34, "rgba(255,255,255,0.96)", [8, 14, 70]);
+    x.drawImage(lg, W / 2 - lw / 2, boxed ? 61 : 54, lw, lh);
   }
 
   endCard() {                                  // drawn around 0,0 (900x420 design)

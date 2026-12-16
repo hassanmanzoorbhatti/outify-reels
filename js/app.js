@@ -114,7 +114,7 @@ function rebuild() {
   const t = firstTpl(), A = S.assets[t.id], phone = fmtPhone($("phone").value);
   try {
     const vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip);
-    S.reel = t.create(A, { name: bizName(), phone, logo: S.logoCanvas, logoW: S.logoW, edits: vo.edits, dur: vo.samples.length / SR, k: 0.5 }); S.vo = vo;
+    S.reel = t.create(A, { name: bizName(), phone, logo: S.logoCanvas, logoW: S.logoW, logoBox: $("optBox").checked, edits: vo.edits, dur: vo.samples.length / SR, k: 0.5 }); S.vo = vo;
   } catch (e) { return toast(e.message); }
   $("prevCard").classList.remove("hide"); $("stepN").textContent = "4";
   $("durInfo").textContent = `${S.reel.DUR.toFixed(1)}s · name clip ${S.vo.nameLen.toFixed(1)}s`;
@@ -133,7 +133,7 @@ const fileOf = (name, t) => `${slug(name)}_${t.id}.mp4`;
 async function generate() {
   if (S.busy) return; S.busy = true; $("go").disabled = true; $("prog").classList.remove("hide"); $("results").innerHTML = "";
   if ($("optNotify").checked) { const p = await PWA.askNotify(); if (p !== "granted") { $("optNotify").checked = false; localStorage.setItem("notify", "0"); } }
-  const name = bizName(), phone = fmtPhone($("phone").value), ids = [...S.sel], logo = S.logoCanvas, logoW = S.logoW, k = S.k;
+  const name = bizName(), phone = fmtPhone($("phone").value), ids = [...S.sel], logo = S.logoCanvas, logoW = S.logoW, k = S.k, logoBox = $("optBox").checked;
   let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (e) {}
   S.abort = new AbortController(); let okN = 0, failed = [];
   releaseAll(); // free memory from previews before the heavy work
@@ -146,7 +146,7 @@ async function generate() {
         try {
           await ensureTemplate(t);
           const A = S.assets[t.id], vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip), dur = vo.samples.length / SR;
-          const reel = t.create(A, { name, phone, logo, logoW, edits: vo.edits, dur, k });
+          const reel = t.create(A, { name, phone, logo, logoW, logoBox, edits: vo.edits, dur, k });
           const res = await encodeReel(reel, vo.samples, { bitrate: k === 1 ? 2_200_000 : 1_200_000, signal: S.abort.signal, onProgress: (p, sec, cv) => {
             const tot = (i + p) / ids.length; $("pct").textContent = Math.round(tot * 100) + "%"; $("ringArc").style.strokeDashoffset = 103.7 * (1 - tot);
             if (p > 0.02 && p < 1) { const left = (sec / p - sec) + (ids.length - i - 1) * (sec / p); $("eta").textContent = left > 90 ? Math.ceil(left / 60) + " min left" : Math.ceil(left) + " s left"; }
@@ -180,7 +180,7 @@ async function saveReel(t, res, dur, name, phone) {
   try {
     const key = slug(name) + "|" + phone.replace(/\D/g, "");
     const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); const pid = ex ? ex.id : DB.uid();
-    await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW,
+    await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW, box: $("optBox").checked,
       clipBlob: S.clipBlob, clipName: S.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
     await DB.putReel({ id: DB.uid(), projectId: pid, templateId: t.id, title: t.title, blob: res.blob, size: res.blob.size, dur, audio: res.audioCodec, created: Date.now() });
     S.projectId = pid; refreshProjects(); $("projDot").classList.remove("hide");
@@ -251,7 +251,7 @@ async function openProject(el, p) {
   };
 }
 async function loadProject(p) {
-  $("name").value = p.name; $("phone").value = p.phone; S.projectId = p.id; S.mode = p.mode || "asis"; S.autoW = p.autoW !== false; S.logoW = p.logoW || 700; S.tSet = false;
+  $("name").value = p.name; $("phone").value = p.phone; S.projectId = p.id; S.mode = p.mode || "asis"; S.autoW = p.autoW !== false; S.logoW = p.logoW || 700; S.tSet = false; $("optBox").checked = !!p.box;
   [...$("modeChips").children].forEach((c) => c.classList.toggle("on", c.dataset.m === S.mode));
   if (p.logoBlob) { await onLogo(new File([p.logoBlob], p.logoName || "logo", { type: p.logoBlob.type })); if (!S.autoW) { S.logoW = p.logoW; $("logoW").value = p.logoW; $("logoWv").textContent = p.logoW; buildLogo(); } }
   if (p.clipBlob) await onClip(new File([p.clipBlob], p.clipName || "name clip", { type: p.clipBlob.type }));
@@ -266,6 +266,7 @@ $("name").addEventListener("input", () => { S.projectId = null; refresh(); }); $
 $("phone").addEventListener("blur", () => { $("phone").value = fmtPhone($("phone").value); refresh(); });
 $("logoMore").addEventListener("click", () => { $("logoOpts").classList.toggle("hide"); $("logoMore").classList.toggle("open"); });
 $("modeChips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.mode = b.dataset.m; [...$("modeChips").children].forEach((c) => c.classList.toggle("on", c === b)); S.autoW = true; buildLogo(); });
+$("optBox").addEventListener("change", refresh);
 $("logoW").addEventListener("input", () => { S.autoW = false; S.logoW = +$("logoW").value; $("logoWv").textContent = S.logoW; refresh(); });
 $("logoAuto").addEventListener("click", () => { S.autoW = true; buildLogo(); });
 $("qChips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.k = +b.dataset.k; [...$("qChips").children].forEach((c) => c.classList.toggle("on", c === b)); });
