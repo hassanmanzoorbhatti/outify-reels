@@ -3,7 +3,7 @@ import { decodeMono, buildVoiceover, SR } from "./audio.js";
 import { prepareLogo, autoLogoW } from "./logoprep.js?v=3";
 import { encodeReel, supported } from "./encode.js?v=4";
 import { icon, hydrate } from "./icons.js";
-import * as DB from "./db.js";
+import * as DB from "./db.js?v=5";
 import { pickMessage } from "./messages.js";
 import * as PWA from "./pwa.js";
 
@@ -169,21 +169,22 @@ async function generate() {
 
 async function showOne(t, res, dur, name, phone, first) {
   const results = $("results");
-  if ($("optSave").checked) {
-    try {
-      const key = slug(name) + "|" + phone.replace(/\D/g, "");
-      const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); const pid = ex ? ex.id : DB.uid();
-      await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW,
-        clipBlob: S.clipBlob, clipName: S.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
-      await DB.putReel({ id: DB.uid(), projectId: pid, templateId: t.id, title: t.title, blob: res.blob, size: res.blob.size, dur, audio: res.audioCodec, created: Date.now() });
-      S.projectId = pid; refreshProjects(); $("projDot").classList.remove("hide");
-    } catch (e) { console.warn("save failed", e); }
-  }
   if (first) { results.innerHTML = ""; }
-  addResultCard({ title: t.title, blob: res.blob, dur, audio: res.audioCodec, file: fileOf(name, t) });
+  addResultCard({ title: t.title, blob: res.blob, dur, audio: res.audioCodec, file: fileOf(name, t) });   // show + allow download first
   if (first) addMessageCard(rawName(), phone);
-  const msg = $("msgCard"); if (msg) results.appendChild(msg); // keep message card last
+  const msg = $("msgCard"); if (msg) results.appendChild(msg);
   if (first) results.scrollIntoView({ behavior: "smooth", block: "start" });
+  if ($("optSave").checked) saveReel(t, res, dur, name, phone);   // saved in the background, never blocks
+}
+async function saveReel(t, res, dur, name, phone) {
+  try {
+    const key = slug(name) + "|" + phone.replace(/\D/g, "");
+    const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); const pid = ex ? ex.id : DB.uid();
+    await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW,
+      clipBlob: S.clipBlob, clipName: S.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
+    await DB.putReel({ id: DB.uid(), projectId: pid, templateId: t.id, title: t.title, blob: res.blob, size: res.blob.size, dur, audio: res.audioCodec, created: Date.now() });
+    S.projectId = pid; refreshProjects(); $("projDot").classList.remove("hide");
+  } catch (e) { console.warn("save failed", e); toast("Reel is ready, but saving to Projects failed"); }
 }
 function addFailCard(title, why) {
   const c = document.createElement("div"); c.className = "card rcard";
