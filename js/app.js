@@ -152,10 +152,9 @@ async function genVoice(text) {
 async function addToQueue() {
   if (!readyToAdd()) return;
   if (!S.clip) {
-    if (!localStorage.getItem("voiceId")) { $("voiceSheet").classList.remove("hide"); return toast("Add your voice ID first"); }
     $("go").disabled = true; $("goTxt").textContent = "Making voice…";
     try { const blob = await genVoice(rawName()); await onClip(new File([blob], rawName() + " voice.mp3", { type: "audio/mpeg" })); }
-    catch (e) { refresh(); return toast(e.message); }
+    catch (e) { refresh(); if (/PIN/i.test(e.message)) $("voiceSheet").classList.remove("hide"); return toast(e.message); }
   }
   const job = { id: uid(), name: rawName(), phone: fmtPhone($("phone").value), logoBlob: S.logoBlob, logoName: S.logoName, logoUrl: URL.createObjectURL(S.logoBlob),
     logoCanvas: S.logoCanvas, clip: S.clip, clipBlob: S.clipBlob, clipName: S.clipName, mode: S.mode, logoW: S.logoW, autoW: S.autoW, box: $("optBox").checked,
@@ -336,7 +335,7 @@ $("scrub").addEventListener("input", () => { [...$("marks").children].forEach((c
 $("marks").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !S.reel) return; $("scrub").value = S.reel.marks[b.dataset.t]; [...$("marks").children].forEach((c) => c.classList.toggle("on", c === b)); drawPrev(); });
 $("go").addEventListener("click", addToQueue);
 $("optVoice").addEventListener("change", () => { localStorage.setItem("autoVoice", $("optVoice").checked ? "1" : "0"); refresh(); });
-$("optVoice").checked = localStorage.getItem("autoVoice") === "1";
+$("optVoice").checked = localStorage.getItem("autoVoice") !== "0";
 $("voiceBtn").addEventListener("click", () => { $("voiceId").value = localStorage.getItem("voiceId") || ""; $("appPin").value = localStorage.getItem("appPin") || ""; $("voiceSheet").classList.remove("hide"); });
 const saveVoice = () => { localStorage.setItem("voiceId", $("voiceId").value.trim()); localStorage.setItem("appPin", $("appPin").value.trim()); };
 $("voiceSave").addEventListener("click", () => { saveVoice(); $("voiceSheet").classList.add("hide"); toast("Saved"); });
