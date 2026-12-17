@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f5f7ff">
+<meta name="theme-color" content="#f3f4f8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Reel Maker">
@@ -12,96 +12,111 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
-<body>
+<body data-tab="pCreate">
 <div class="bar" id="loadbar"><i id="loadfill"></i></div>
-<div class="glow g1"></div><div class="glow g2"></div>
 
 <header class="top">
   <div class="brand"><span class="mark" data-i="clapperboard" data-s="17"></span><div><b>Reel Maker</b><small>by FatStar</small></div></div>
-  <button class="icon-btn hide" id="installBtn" type="button"><span data-i="smartphone" data-s="15"></span>Install</button>
+  <div class="topr">
+    <span class="statpill hide" id="statPill"><i></i><span id="statTxt"></span></span>
+    <button class="icon-btn hide" id="installBtn" type="button"><span data-i="smartphone" data-s="15"></span>Install</button>
+  </div>
 </header>
 
-<main class="wrap">
-<!-- ================= CREATE ================= -->
-<section id="vCreate" class="view on">
-  <div class="hero"><h1>Make a reel in one tap</h1><p>Add the business once, pick the reels you want. Everything renders on your phone.</p></div>
-
-  <div class="card">
-    <h2><span class="num">1</span>Business</h2>
-    <label class="fld"><em><span data-i="building-2" data-s="12"></span>Business name</em><input id="name" type="text" placeholder="e.g. Lee Norris Ltd" autocomplete="off" autocapitalize="words"></label>
-    <label class="fld"><em><span data-i="phone" data-s="12"></span>Phone number</em><input id="phone" type="tel" inputmode="tel" placeholder="07703 335583" autocomplete="off"></label>
-    <div class="tiles">
-      <div class="tile" id="logoDrop"><input id="logoFile" type="file" accept="image/*" hidden>
-        <div class="thumb" id="logoThumb"><span data-i="image" data-s="20"></span></div>
-        <div class="tt"><b>Logo</b><small id="logoInfo">PNG or JPG</small></div></div>
-      <div class="tile" id="clipDrop"><input id="clipFile" type="file" accept="audio/*,.mp3,.wav,.m4a" hidden>
-        <div class="thumb pl" id="clipThumb"><span data-i="mic" data-s="20"></span></div>
-        <div class="tt"><b>Name voice</b><small id="clipInfo">ElevenLabs mp3</small></div></div>
-    </div>
-    <audio id="clipAudio" class="hide" controls></audio>
-    <button class="linkbtn hide" id="logoMore" type="button"><span data-i="sliders-horizontal" data-s="13"></span>Logo style &amp; size<span class="chev" data-i="chevron-down" data-s="13"></span></button>
-    <div id="logoOpts" class="hide">
-      <div class="chips" id="modeChips">
-        <button data-m="asis" class="on">As is</button><button data-m="auto">Auto</button><button data-m="sticker">Outline</button>
-        <button data-m="badge">Navy badge</button><button data-m="circle">Circle</button><button data-m="card">Card</button>
-      </div>
-      <label class="sw" style="margin:6px 0 10px"><input type="checkbox" id="optBox"><i></i><span>White box behind logo (reels 2–4)</span></label>
-      <div class="slide"><em>Logo size</em><input id="logoW" type="range" min="260" max="950" step="10" value="700"><b id="logoWv">700</b><button class="btn tiny" id="logoAuto" type="button">Auto</button></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2><span class="num">2</span>Choose reels <small id="selInfo">1 selected</small></h2>
-    <div id="tplList"></div>
-  </div>
-
-  <div class="card hide" id="prevCard">
-    <h2><span class="num">3</span>Quick check <small id="durInfo"></small></h2>
-    <div class="prevbox"><canvas id="prev"></canvas></div>
-    <div class="chips sm" id="marks"></div>
-    <input id="scrub" type="range" min="0" max="70" step="0.1" value="1">
-  </div>
-
-  <div class="card">
-    <h2><span class="num" id="stepN">3</span>Generate</h2>
-    <div class="chips" id="qChips"><button data-k="1" class="on">HD 1080p</button><button data-k="0.6667">Fast 720p</button></div>
-    <div class="opts">
-      <label class="sw"><input type="checkbox" id="optSave" checked><i></i><span>Save to Projects</span></label>
-      <label class="sw"><input type="checkbox" id="optNotify"><i></i><span>Notify when ready</span></label>
-    </div>
-    <button class="btn main" id="go" type="button" disabled><span data-i="sparkles" data-s="16"></span><span id="goTxt">Generate reel</span></button>
-    <p class="hint" id="goHint">Add name, phone, logo and voice clip.</p>
-    <div id="prog" class="hide">
-      <div class="progtop">
-        <div class="ring"><canvas id="live"></canvas><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5"/><circle id="ringArc" cx="18" cy="18" r="16.5"/></svg></div>
-        <div class="pinfo"><b id="pct">0%</b><small id="eta">starting…</small><small id="which"></small><button class="btn ghost tiny" id="cancel" type="button">Cancel</button></div>
-      </div>
-      <p class="hint">Keep this tab open and the screen on.</p>
-    </div>
-  </div>
-
-  <div id="results"></div>
-</section>
-
-<!-- ================= PROJECTS ================= -->
-<section id="vProj" class="view">
-  <div class="hero"><h1>Projects</h1><p>Every business you made reels for. Tap one to make more or re-download.</p></div>
-  <div id="projList"></div>
-</section>
-<footer>FatStar · renders on your device, nothing is uploaded</footer>
-</main>
-
-<nav class="tabs">
-  <button class="tab on" data-v="vCreate" type="button"><span data-i="circle-plus" data-s="20"></span>Create</button>
-  <button class="tab" data-v="vProj" type="button"><span data-i="folder-open" data-s="20"></span>Projects<i class="dot hide" id="projDot"></i></button>
+<nav class="ftabs" id="ftabs">
+  <button class="ft on" data-p="pCreate" type="button"><span data-i="circle-plus" data-s="16"></span>New<i class="cnt hide" id="cCount"></i></button>
+  <button class="ft" data-p="pQueue" type="button"><span data-i="layers" data-s="16"></span>Rendering<i class="cnt hide" id="qCount">0</i></button>
+  <button class="ft" data-p="pReady" type="button"><span data-i="circle-check" data-s="16"></span>Ready<i class="cnt hide" id="rCount">0</i></button>
 </nav>
+
+<main class="panels">
+<!-- ============ LEFT: NEW BUSINESS ============ -->
+<section class="panel on" id="pCreate">
+  <div class="ph"><span class="pi" data-i="circle-plus" data-s="16"></span><div><h1>New business</h1><small>Add details, pick reels, send to the queue</small></div></div>
+  <div class="pb">
+    <div class="sec">
+      <h2><span class="num">1</span>Business</h2>
+      <label class="fld"><em><span data-i="building-2" data-s="12"></span>Business name</em><input id="name" type="text" placeholder="e.g. Lee Norris Ltd" autocomplete="off" autocapitalize="words"></label>
+      <label class="fld"><em><span data-i="phone" data-s="12"></span>Phone number</em><input id="phone" type="tel" inputmode="tel" placeholder="07703 335583" autocomplete="off"></label>
+      <div class="tiles">
+        <div class="tile" id="logoDrop"><input id="logoFile" type="file" accept="image/*" hidden>
+          <div class="thumb" id="logoThumb"><span data-i="image" data-s="20"></span></div>
+          <div class="tt"><b>Logo</b><small id="logoInfo">PNG or JPG</small></div></div>
+        <div class="tile" id="clipDrop"><input id="clipFile" type="file" accept="audio/*,.mp3,.wav,.m4a" hidden>
+          <div class="thumb pl" id="clipThumb"><span data-i="mic" data-s="20"></span></div>
+          <div class="tt"><b>Name voice</b><small id="clipInfo">ElevenLabs mp3</small></div></div>
+      </div>
+      <audio id="clipAudio" class="hide" controls></audio>
+      <button class="linkbtn hide" id="logoMore" type="button"><span data-i="sliders-horizontal" data-s="13"></span>Logo style &amp; size<span class="chev" data-i="chevron-down" data-s="13"></span></button>
+      <div id="logoOpts" class="hide">
+        <div class="chips" id="modeChips">
+          <button data-m="asis" class="on">As is</button><button data-m="auto">Auto</button><button data-m="sticker">Outline</button>
+          <button data-m="badge">Navy badge</button><button data-m="circle">Circle</button><button data-m="card">Card</button>
+        </div>
+        <label class="sw" style="margin:6px 0 10px"><input type="checkbox" id="optBox"><i></i><span>White box behind logo (reels 2–4)</span></label>
+        <div class="slide"><em>Logo size</em><input id="logoW" type="range" min="260" max="950" step="10" value="700"><b id="logoWv">700</b><button class="btn tiny" id="logoAuto" type="button">Auto</button></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2><span class="num">2</span>Choose reels <small id="selInfo">1 selected</small></h2>
+      <div id="tplList"></div>
+    </div>
+
+    <div class="sec">
+      <h2><span class="num">3</span>Output</h2>
+      <div class="chips" id="qChips"><button data-k="1">HD 1080p</button><button data-k="0.6667" class="on">720p (default)</button></div>
+      <div class="opts">
+        <label class="sw"><input type="checkbox" id="optAuto" checked><i></i><span>Start rendering automatically</span></label>
+        <label class="sw"><input type="checkbox" id="optNotify"><i></i><span>Notify when ready</span></label>
+      </div>
+    </div>
+
+    <details class="sec prevd hide" id="prevCard">
+      <summary><h2><span class="num"><span data-i="search" data-s="11"></span></span>Quick check <small id="durInfo"></small></h2></summary>
+      <div class="prevbox"><canvas id="prev"></canvas></div>
+      <div class="chips sm" id="marks"></div>
+      <input id="scrub" type="range" min="0" max="70" step="0.1" value="1">
+      <p class="hint hide" id="prevNote">Preview is paused while rendering.</p>
+    </details>
+  </div>
+  <div class="pf">
+    <button class="btn main" id="go" type="button" disabled><span data-i="list-plus" data-s="16"></span><span id="goTxt">Add to queue</span></button>
+    <p class="hint" id="goHint">Add name, phone, logo and voice clip.</p>
+  </div>
+</section>
+
+<!-- ============ MIDDLE: RENDERING ============ -->
+<section class="panel" id="pQueue">
+  <div class="ph"><span class="pi" data-i="layers" data-s="16"></span><div><h1>Rendering</h1><small id="qSub">Queue is empty</small></div>
+    <div class="pa"><button class="btn ghost tiny hide" id="startQ" type="button"><span data-i="play" data-s="12"></span>Start queue</button></div></div>
+  <div class="pb">
+    <div id="nowCard" class="now hide">
+      <div class="nowtop">
+        <div class="ring"><canvas id="live"></canvas><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5"/><circle id="ringArc" cx="18" cy="18" r="16.5"/></svg></div>
+        <div class="pinfo"><small class="lbl">Now rendering</small><b id="pct">0%</b><strong id="nowName"></strong><small id="which"></small><small id="eta">starting…</small>
+          <button class="btn ghost tiny" id="cancel" type="button"><span data-i="x" data-s="12"></span>Cancel</button></div>
+      </div>
+      <p class="hint">Keep this tab open and the screen on while it renders.</p>
+    </div>
+    <div class="empty" id="qEmpty"><span data-i="layers" data-s="34"></span><p>Nothing is rendering.<br>Add a business on the left and it shows up here.</p></div>
+    <div id="queueList"></div>
+  </div>
+</section>
+
+<!-- ============ RIGHT: READY ============ -->
+<section class="panel" id="pReady">
+  <div class="ph"><span class="pi" data-i="circle-check" data-s="16"></span><div><h1>Ready</h1><small id="rSub">Finished reels appear here</small></div></div>
+  <div class="pb"><div id="readyList"></div></div>
+</section>
+</main>
 
 <div class="sheet hide" id="iosSheet"><div class="sheet-in"><b>Install on iPhone / iPad</b>
   <p>Tap <span class="kbd">Share</span> in Safari, then <span class="kbd">Add to Home Screen</span>. It opens like a normal app.</p>
   <button class="btn ghost" id="iosClose" type="button">Got it</button></div></div>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/app.js?v=6"></script>
+<script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>

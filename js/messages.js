@@ -1,12 +1,13 @@
-// Casual WhatsApp openers (160-200 chars with a normal business name). Different wording every time, same offer.
+// Simple, friendly first messages (about 100-190 characters). Same idea every time, slightly different words.
 const T = [
-  (n) => `Hey 👋 ${n}, I make reels for plumbing & heating businesses and made this one for you. Want me to do your Instagram & TikTok content free for a week? No catch 🙂`,
-  (n) => `Hi ${n} team, made you a quick reel 👆 I do social content for heating & plumbing firms. Happy to create your Instagram and TikTok posts free for a week if you fancy trying it?`,
-  (n) => `Hey ${n}! Had a go at a reel for your business 🔧 I help plumbers get more calls from Instagram & TikTok. Can I make a week of content for you, totally free?`,
-  (n) => `Hi ${n} 👋 this reel's made for you. I create social posts for plumbers and heating engineers. Fancy a free week of Instagram & TikTok content to see if it helps?`,
-  (n) => `Hey ${n}, quick one. I made this reel with your logo on it. I do Instagram & TikTok content for heating firms and can do a free week for you if you're up for it 🙌`,
-  (n) => `Hi ${n} team 😊 I make reels for plumbing & heating businesses. This one's yours! If you like it, I'll do your Instagram and TikTok content free for a week. Deal?`,
-  (n) => `Hey ${n} 👋 I'm Hassan. I make reels for plumbers & heating engineers and made this one for you 🔥 Can I do a week of your Instagram/TikTok content for free?`,
+  (n) => `Hey, I made this reel for you. Can you have a look? If you like it, I can make more.`,
+  (n) => `Hi ${n}, I made this reel for you. Please have a look and tell me what you think. If you like it, I can make more.`,
+  (n) => `Hey 👋 I made this reel for your business. Have a look when you get a minute. If you like it, I can make more for you.`,
+  (n) => `Hi, I made this little reel for ${n}. Can you check it? If you like it, I can make some more.`,
+  (n) => `Hello! I made this reel for you. Please take a look. If it's good for you, I can make more like this.`,
+  (n) => `Hey ${n}, I made this reel for you 🙂 Have a quick look. If you like it, I can make more.`,
+  (n) => `Hi, this reel is made for you. Can you check it please? If you like it, I'm happy to make more.`,
+  (n) => `Hey, I made a reel for ${n}. Could you have a look? If you like it, I can make more for you.`,
 ];
 let last = -1;
 export function pickMessage(name) {

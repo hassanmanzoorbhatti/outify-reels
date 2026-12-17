@@ -4,36 +4,37 @@ import { prepareLogo, autoLogoW } from "./logoprep.js?v=3";
 import { encodeReel, supported } from "./encode.js?v=4";
 import { icon, hydrate } from "./icons.js";
 import * as DB from "./db.js?v=5";
-import { pickMessage } from "./messages.js";
+import { pickMessage } from "./messages.js?v=7";
 import * as PWA from "./pwa.js";
 
 const $ = (id) => document.getElementById(id);
-const S = { assets: {}, tplSamples: {}, sel: new Set([TEMPLATES[0].id]), logoImg: null, logoBlob: null, logoName: "", mode: "asis", logoW: 700, autoW: true,
-  clip: null, clipBlob: null, clipName: "", reel: null, k: 1, busy: false, abort: null, projectId: null, ready: {}, tSet: false, urls: [] };
+const S = { assets: {}, tplSamples: {}, sel: new Set([TEMPLATES[0].id]), logoImg: null, logoBlob: null, logoName: "", logoCanvas: null, mode: "asis", logoW: 700, autoW: true,
+  clip: null, clipBlob: null, clipName: "", reel: null, k: 0.6667, busy: false, abort: null, ready: {}, tSet: false,
+  queue: [], paused: false, cur: null, mem: [], msgs: {}, open: new Set(), rurls: [] };
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2800); }
 const fmtPhone = (p) => { const d = p.replace(/\D/g, ""); return /^07\d{9}$/.test(d) ? d.slice(0, 5) + " " + d.slice(5) : p.trim(); };
 const intlPhone = (p) => { let d = p.replace(/\D/g, ""); if (d.startsWith("0044")) d = d.slice(2); if (d.startsWith("0")) d = "44" + d.slice(1); return d ? "+" + d : ""; };
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "business";
-const bizName = () => $("name").value.trim().replace(/\s+/g, " ").toUpperCase();
 const rawName = () => $("name").value.trim().replace(/\s+/g, " ");
 const mb = (n) => (n / 1048576).toFixed(1) + " MB";
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tplById = (id) => TEMPLATES.find((t) => t.id === id);
+const firstTpl = () => tplById([...S.sel][0]);
 const ago = (t) => { const d = (Date.now() - t) / 60000; return d < 1 ? "just now" : d < 60 ? Math.floor(d) + " min ago" : d < 1440 ? Math.floor(d / 60) + " h ago" : Math.floor(d / 1440) + " d ago"; };
+const uid = () => DB.uid();
 
 // ------------------------------------------------ boot
 window.addEventListener("error", (e) => toast("Error: " + (e.message || "unknown")));
 window.addEventListener("unhandledrejection", (e) => toast("Error: " + (e.reason && e.reason.message || e.reason)));
 async function boot() {
-  hydrate(); renderTemplates(); PWA.registerSW();
+  hydrate(); renderTemplates(); renderQueue(); PWA.registerSW();
   if (!supported()) { $("goHint").textContent = "This browser can't encode video. Open in Chrome, Edge or Safari 16.4+."; $("goHint").classList.add("warn"); }
-  try {
-    const first = TEMPLATES[0];
-    await ensureTemplate(first, (p) => { $("loadfill").style.width = p * 100 + "%"; });
-  } catch (e) { toast("Could not load assets: " + e.message); console.error(e); return; }
-  $("loadbar").style.opacity = 0; refresh(); refreshProjects();
+  try { await ensureTemplate(TEMPLATES[0], (p) => { $("loadfill").style.width = p * 100 + "%"; }); }
+  catch (e) { toast("Could not load assets: " + e.message); console.error(e); }
+  $("loadbar").style.opacity = 0; refresh(); renderReady();
   $("optNotify").checked = localStorage.getItem("notify") === "1" && "Notification" in window && Notification.permission === "granted";
+  $("optAuto").checked = localStorage.getItem("auto") !== "0";
   const bar = () => $("installBtn").classList.toggle("hide", PWA.isStandalone() || !(PWA.canPrompt() || PWA.isIOS()));
   PWA.onInstallable(bar); bar();
 }
@@ -51,32 +52,34 @@ async function ensureTemplate(t, onP) {
   S.ready[t.id] = true;
 }
 
-// ------------------------------------------------ template cards
+// ------------------------------------------------ tabs (mobile)
+function showPanel(id) { document.body.dataset.tab = id; document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("on", p.id === id)); document.querySelectorAll(".ft").forEach((t) => t.classList.toggle("on", t.dataset.p === id)); window.scrollTo({ top: 0 }); }
+$("ftabs").addEventListener("click", (e) => { const b = e.target.closest(".ft"); if (b) showPanel(b.dataset.p); });
+
+// ------------------------------------------------ reel picker
 function renderTemplates() {
   const box = $("tplList"); box.innerHTML = "";
   for (const t of TEMPLATES) {
     const d = document.createElement("div"); d.className = "tpl" + (S.sel.has(t.id) ? " on" : ""); d.dataset.id = t.id;
-    d.innerHTML = `<img src="${baseOf(t)}${t.poster}" alt=""><div class="tb"><b>${esc(t.title)}</b><p>${esc(t.blurb)}</p><div class="meta"><span class="pill">${esc(t.duration)}</span><span class="pill">9:16</span></div></div><div class="chk">${icon("check", 14)}</div>`;
+    d.innerHTML = `<img src="${baseOf(t)}${t.poster}" alt=""><div class="tb"><b>${esc(t.title)}</b><p>${esc(t.blurb)}</p><div class="meta"><span class="pill">${esc(t.duration)}</span></div></div><div class="chk">${icon("check", 13)}</div>`;
     box.appendChild(d);
   }
-  const soon = document.createElement("div"); soon.className = "soon"; soon.textContent = "More reel templates coming soon"; box.appendChild(soon);
   $("selInfo").textContent = S.sel.size + " selected";
 }
 $("tplList").addEventListener("click", async (e) => {
   const c = e.target.closest(".tpl"); if (!c) return; const id = c.dataset.id;
   if (S.sel.has(id)) { if (S.sel.size === 1) return toast("Keep at least one reel selected"); S.sel.delete(id); } else { S.sel.add(id); }
   renderTemplates();
-  const f = firstTpl();
-  for (const rid of Object.keys(S.ready)) if (rid !== f.id) { freeAssets(S.assets[rid]); delete S.assets[rid]; delete S.ready[rid]; } // keep only one template in memory
-  if (!S.ready[f.id]) { toast("Loading template…"); try { S.reel = null; await ensureTemplate(f); } catch (er) { toast("Template failed to load"); } }
+  if (!S.busy) {
+    const f = firstTpl();
+    for (const rid of Object.keys(S.ready)) if (rid !== f.id) { freeAssets(S.assets[rid]); delete S.assets[rid]; delete S.ready[rid]; }
+    if (!S.ready[f.id]) { S.reel = null; try { await ensureTemplate(f); } catch (er) { toast("Template failed to load"); } }
+  }
   refresh();
 });
 
 // ------------------------------------------------ inputs
-function dropWire(drop, input, onFile) {
-  drop.addEventListener("click", () => input.click());
-  input.addEventListener("change", () => input.files[0] && onFile(input.files[0]));
-}
+function dropWire(drop, input, onFile) { drop.addEventListener("click", () => input.click()); input.addEventListener("change", () => { if (input.files[0]) onFile(input.files[0]); input.value = ""; }); }
 async function onLogo(file) {
   try { S.logoImg = await createImageBitmap(file); S.logoBlob = file; S.logoName = file.name || "logo"; }
   catch (e) { return toast("Could not read that image"); }
@@ -97,26 +100,36 @@ async function onClip(file) {
     const a = $("clipAudio"); if (S.clipUrl) URL.revokeObjectURL(S.clipUrl); S.clipUrl = URL.createObjectURL(file); a.src = S.clipUrl; a.classList.remove("hide"); refresh();
   } catch (e) { toast("Could not read that audio"); console.error(e); }
 }
+function resetForm() {
+  $("name").value = ""; $("phone").value = ""; S.logoImg = null; S.logoBlob = null; S.logoCanvas = null; S.clip = null; S.clipBlob = null; S.tSet = false; S.reel = null;
+  $("logoThumb").innerHTML = icon("image", 20); $("logoInfo").textContent = "PNG or JPG"; $("logoDrop").classList.remove("ok");
+  $("clipInfo").textContent = "ElevenLabs mp3"; $("clipDrop").classList.remove("ok"); $("clipAudio").classList.add("hide"); $("clipAudio").removeAttribute("src");
+  $("logoMore").classList.add("hide"); $("logoOpts").classList.add("hide"); $("logoMore").classList.remove("open"); $("prevCard").classList.add("hide"); refresh();
+}
 
-// ------------------------------------------------ preview
+// ------------------------------------------------ preview (left panel)
 let rebuildT = 0;
-const readyToMake = () => !!(S.ready[[...S.sel][0]] && bizName() && $("phone").value.trim() && S.logoCanvas && S.clip);
+const readyToAdd = () => !!(rawName() && $("phone").value.trim() && S.logoCanvas && S.clip);
 function refresh() {
-  const ok = readyToMake(), n = S.sel.size;
-  $("go").disabled = !ok || S.busy || !supported(); $("goTxt").textContent = n > 1 ? `Generate ${n} reels` : "Generate reel";
+  const ok = readyToAdd(), n = S.sel.size;
+  $("go").disabled = !ok || !supported(); $("goTxt").textContent = n > 1 ? `Add to queue · ${n} reels` : "Add to queue";
   $("selInfo").textContent = n + " selected";
-  if (supported()) { $("goHint").classList.remove("warn"); $("goHint").textContent = ok ? "Ready. About 2–5 minutes per reel." : "Add name, phone, logo and voice clip."; }
+  if (supported()) { $("goHint").classList.remove("warn"); $("goHint").textContent = ok ? (S.busy ? "Rendering now. This one will wait in the queue." : "Ready to add.") : "Add name, phone, logo and voice clip."; }
+  const filled = [rawName(), $("phone").value.trim(), S.logoCanvas, S.clip].filter(Boolean).length;
+  $("cCount").classList.toggle("hide", !filled); $("cCount").textContent = filled + "/4";
   clearTimeout(rebuildT); rebuildT = setTimeout(rebuild, 120);
 }
-const firstTpl = () => tplById([...S.sel][0]);
 function rebuild() {
-  if (!readyToMake()) { $("prevCard").classList.add("hide"); $("stepN").textContent = "3"; return; }
+  const pc = $("prevCard");
+  if (S.busy) { if (readyToAdd()) { pc.classList.remove("hide"); $("prevNote").classList.remove("hide"); } return; }
+  $("prevNote").classList.add("hide");
+  if (!readyToAdd() || !S.ready[firstTpl().id]) { pc.classList.add("hide"); return; }
   const t = firstTpl(), A = S.assets[t.id], phone = fmtPhone($("phone").value);
   try {
     const vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip);
-    S.reel = t.create(A, { name: bizName(), phone, logo: S.logoCanvas, logoW: S.logoW, logoBox: $("optBox").checked, edits: vo.edits, dur: vo.samples.length / SR, k: 0.5 }); S.vo = vo;
+    S.reel = t.create(A, { name: rawName().toUpperCase(), phone, logo: S.logoCanvas, logoW: S.logoW, logoBox: $("optBox").checked, edits: vo.edits, dur: vo.samples.length / SR, k: 0.5 }); S.vo = vo;
   } catch (e) { return toast(e.message); }
-  $("prevCard").classList.remove("hide"); $("stepN").textContent = "4";
+  pc.classList.remove("hide");
   $("durInfo").textContent = `${S.reel.DUR.toFixed(1)}s · name clip ${S.vo.nameLen.toFixed(1)}s`;
   const sc = $("scrub"); sc.max = (S.reel.DUR - 0.1).toFixed(1);
   $("marks").innerHTML = Object.keys(S.reel.marks).map((k, i) => `<button data-t="${k}" class="${i === 0 ? "on" : ""}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
@@ -128,90 +141,157 @@ function drawPrev() {
   cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0);
 }
 
-// ------------------------------------------------ generate
-const fileOf = (name, t) => `${slug(name)}_${t.id}.mp4`;
-async function generate() {
-  if (S.busy) return; S.busy = true; $("go").disabled = true; $("prog").classList.remove("hide"); $("results").innerHTML = "";
+// ------------------------------------------------ queue
+function addToQueue() {
+  if (!readyToAdd()) return;
+  const job = { id: uid(), name: rawName(), phone: fmtPhone($("phone").value), logoBlob: S.logoBlob, logoName: S.logoName, logoUrl: URL.createObjectURL(S.logoBlob),
+    logoCanvas: S.logoCanvas, clip: S.clip, clipBlob: S.clipBlob, clipName: S.clipName, mode: S.mode, logoW: S.logoW, autoW: S.autoW, box: $("optBox").checked,
+    tpls: [...S.sel], k: S.k, status: "queued", reels: [...S.sel].map((id) => ({ id, status: "wait" })), p: 0 };
+  S.queue.push(job); resetForm(); renderQueue();
+  toast(`${job.name} added · ${S.queue.filter((j) => j.status === "queued" || j.status === "rendering").length} in queue`);
+  if ($("optAuto").checked && !S.busy) runQueue();
+}
+function renderQueue() {
+  const list = $("queueList"); list.innerHTML = "";
+  const active = S.queue.filter((j) => j.status === "queued" || j.status === "rendering").length, waiting = S.queue.filter((j) => j.status === "queued").length;
+  const mk = (j) => {
+    const st = j.status === "rendering" ? `<span class="st run">Rendering</span>` : j.status === "queued" ? `<span class="st">Waiting</span>` : j.status === "cancelled" ? `<span class="st fail">Cancelled</span>` : `<span class="st fail">Failed</span>`;
+    const chips = j.reels.map((r) => { const t = tplById(r.id); return `<span class="jr ${r.status === "done" ? "done" : r.status === "run" ? "run" : r.status === "fail" ? "fail" : ""}">${esc(t.title)}</span>`; }).join("");
+    const act = j.status === "queued" ? `<button class="btn danger" data-a="rm" title="Remove">${icon("x", 14)}</button>` : j.status === "rendering" ? "" : `<button class="btn ghost" data-a="retry" title="Retry">${icon("rotate-ccw", 14)}</button><button class="btn danger" data-a="rm" title="Remove">${icon("x", 14)}</button>`;
+    return `<div class="job" data-id="${j.id}"><div class="thumb"><img src="${j.logoUrl}" alt=""></div><div class="jt"><b>${esc(j.name)}</b><small>${esc(j.phone)} · ${j.reels.length} reel${j.reels.length > 1 ? "s" : ""}${j.err ? " · " + esc(j.err) : ""}</small><div class="jrs">${chips}</div><div class="jp"><i id="jp_${j.id}" style="width:${Math.round(j.p * 100)}%"></i></div></div>${st}${act}</div>`;
+  };
+  if (S.queue.length) list.innerHTML = `<div class="qhead">Queue · ${S.queue.length}</div>` + S.queue.map(mk).join("");
+  $("qEmpty").classList.toggle("hide", !!S.queue.length || !!S.cur);
+  $("qCount").textContent = active; $("qCount").classList.toggle("hide", !active);
+  $("qSub").textContent = S.cur ? `Rendering ${S.cur.name}` : active ? `${active} waiting` : S.queue.length ? "Needs attention" : "Queue is empty";
+  $("startQ").classList.toggle("hide", S.busy || !waiting);
+  const pill = $("statPill"); pill.classList.toggle("hide", !S.busy); if (S.busy) $("statTxt").textContent = `Rendering${active > 1 ? " · " + (active - 1) + " waiting" : ""}`;
+}
+$("queueList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return; const id = b.closest(".job").dataset.id, j = S.queue.find((x) => x.id === id); if (!j) return;
+  if (b.dataset.a === "rm") { URL.revokeObjectURL(j.logoUrl); S.queue = S.queue.filter((x) => x !== j); }
+  if (b.dataset.a === "retry") { j.status = "queued"; j.err = ""; j.p = 0; j.reels.forEach((r) => (r.status = "wait")); S.paused = false; if (!S.busy && $("optAuto").checked) { renderQueue(); runQueue(); return; } }
+  renderQueue();
+});
+$("startQ").addEventListener("click", () => runQueue());
+$("cancel").addEventListener("click", () => S.abort && S.abort.abort());
+
+async function runQueue() {
+  if (S.busy) return; S.paused = false;
+  if (!S.queue.some((j) => j.status === "queued")) return;
+  S.busy = true; releaseAll(); renderQueue(); refresh();
   if ($("optNotify").checked) { const p = await PWA.askNotify(); if (p !== "granted") { $("optNotify").checked = false; localStorage.setItem("notify", "0"); } }
-  const name = bizName(), phone = fmtPhone($("phone").value), ids = [...S.sel], logo = S.logoCanvas, logoW = S.logoW, k = S.k, logoBox = $("optBox").checked;
   let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch (e) {}
-  S.abort = new AbortController(); let okN = 0, failed = [];
-  releaseAll(); // free memory from previews before the heavy work
+  let made = 0;
   try {
-    const live = $("live"); live.width = 144; live.height = 256; const lx = live.getContext("2d");
-    for (let i = 0; i < ids.length; i++) {
-      const t = tplById(ids[i]); let done = false;
-      for (let attempt = 1; attempt <= 2 && !done; attempt++) {
-        $("which").textContent = `Reel ${i + 1} of ${ids.length} · ${t.title}${attempt > 1 ? " (retry)" : ""}`;
-        try {
-          await ensureTemplate(t);
-          const A = S.assets[t.id], vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip), dur = vo.samples.length / SR;
-          const reel = t.create(A, { name, phone, logo, logoW, logoBox, edits: vo.edits, dur, k });
-          const res = await encodeReel(reel, vo.samples, { bitrate: k === 1 ? 2_200_000 : 1_200_000, signal: S.abort.signal, onProgress: (p, sec, cv) => {
-            const tot = (i + p) / ids.length; $("pct").textContent = Math.round(tot * 100) + "%"; $("ringArc").style.strokeDashoffset = 103.7 * (1 - tot);
-            if (p > 0.02 && p < 1) { const left = (sec / p - sec) + (ids.length - i - 1) * (sec / p); $("eta").textContent = left > 90 ? Math.ceil(left / 60) + " min left" : Math.ceil(left) + " s left"; }
-            if (cv) lx.drawImage(cv, 0, 0, 144, 256);
-          } });
-          await showOne(t, res, dur, name, phone, okN === 0); okN++; done = true;
-        } catch (e) {
-          if (e.message === "Cancelled") throw e;
-          console.error(e); releaseAll();
-          if (attempt === 2) { failed.push(t.title); addFailCard(t.title, e.message); }
-        }
-        releaseAll(); // free this template's memory before the next reel
-      }
-    }
-    if (okN) { toast(okN > 1 ? `${okN} reels ready` : "Reel ready"); if ($("optNotify").checked && document.hidden) PWA.notify("Your reel is ready 🎬", `${rawName()} · ${okN} reel${okN > 1 ? "s" : ""}`); }
-    else toast("Could not make the reel on this phone");
-  } catch (e) { if (e.message !== "Cancelled") { toast(e.message); console.error(e); } else toast("Cancelled"); }
-  finally { S.busy = false; lock && lock.release().catch(() => {}); $("prog").classList.add("hide"); $("ringArc").style.strokeDashoffset = 103.7; releaseAll(); try { await ensureTemplate(firstTpl()); } catch (e) {} refresh(); }
+    while (!S.paused) { const job = S.queue.find((j) => j.status === "queued"); if (!job) break; made += await runJob(job); }
+  } finally {
+    S.busy = false; S.cur = null; lock && lock.release().catch(() => {}); releaseAll();
+    $("nowCard").classList.add("hide"); renderQueue();
+    if (made) toast(`${made} reel${made > 1 ? "s" : ""} ready`);
+    try { await ensureTemplate(firstTpl()); } catch (e) {}
+    refresh();
+  }
 }
 
-async function showOne(t, res, dur, name, phone, first) {
-  const results = $("results");
-  if (first) { results.innerHTML = ""; }
-  addResultCard({ title: t.title, blob: res.blob, dur, audio: res.audioCodec, file: fileOf(name, t) });   // show + allow download first
-  if (first) addMessageCard(rawName(), phone);
-  const msg = $("msgCard"); if (msg) results.appendChild(msg);
-  if (first) results.scrollIntoView({ behavior: "smooth", block: "start" });
-  if ($("optSave").checked) saveReel(t, res, dur, name, phone);   // saved in the background, never blocks
+async function runJob(job) {
+  job.status = "rendering"; job.err = ""; S.cur = job; S.abort = new AbortController();
+  const now = $("nowCard"); now.classList.remove("hide"); $("nowName").textContent = job.name; $("pct").textContent = "0%"; $("eta").textContent = "starting…"; $("ringArc").style.strokeDashoffset = 103.7;
+  const live = $("live"); live.width = 144; live.height = 256; const lx = live.getContext("2d"); lx.fillStyle = "#12162a"; lx.fillRect(0, 0, 144, 256);
+  renderQueue(); let ok = 0, cancelled = false; const n = job.tpls.length;
+  for (let i = 0; i < n && !cancelled; i++) {
+    const t = tplById(job.tpls[i]), rs = job.reels[i]; rs.status = "run"; let done = false, lastErr = "";
+    for (let attempt = 1; attempt <= 2 && !done; attempt++) {
+      $("which").textContent = `Reel ${i + 1} of ${n} · ${t.title}${attempt > 1 ? " (retry)" : ""}`;
+      try {
+        await ensureTemplate(t);
+        const A = S.assets[t.id], vo = buildVoiceover(S.tplSamples[t.id], A.words, job.clip), dur = vo.samples.length / SR;
+        const reel = t.create(A, { name: job.name.toUpperCase(), phone: job.phone, logo: job.logoCanvas, logoW: job.logoW, logoBox: job.box, edits: vo.edits, dur, k: job.k });
+        const res = await encodeReel(reel, vo.samples, { bitrate: job.k === 1 ? 2_200_000 : 1_200_000, signal: S.abort.signal, onProgress: (p, sec, cv) => {
+          const tot = (i + p) / n; job.p = tot; $("pct").textContent = Math.round(tot * 100) + "%"; $("ringArc").style.strokeDashoffset = 103.7 * (1 - tot);
+          const jp = $("jp_" + job.id); if (jp) jp.style.width = Math.round(tot * 100) + "%";
+          if (p > 0.02 && p < 1) { const left = (sec / p - sec) + (n - i - 1) * (sec / p); $("eta").textContent = left > 90 ? Math.ceil(left / 60) + " min left" : Math.ceil(left) + " s left"; }
+          if (cv) lx.drawImage(cv, 0, 0, 144, 256);
+        } });
+        await saveReel(job, t, res, dur); rs.status = "done"; ok++; done = true;
+      } catch (e) {
+        if (e.message === "Cancelled") { cancelled = true; break; }
+        console.error(e); lastErr = e.message; releaseAll();
+      }
+      releaseAll();
+    }
+    if (!done && !cancelled) { rs.status = "fail"; job.err = lastErr; }
+    renderQueue();
+  }
+  const failed = job.reels.some((r) => r.status === "fail");
+  if (cancelled) { job.status = "cancelled"; S.paused = true; job.reels.forEach((r) => { if (r.status === "run") r.status = "wait"; }); }
+  else if (ok === 0) job.status = "failed";
+  else { S.queue = S.queue.filter((j) => j !== job); URL.revokeObjectURL(job.logoUrl); if (failed) toast(`${job.name}: some reels failed`); }
+  if (ok && document.hidden && $("optNotify").checked) PWA.notify("Your reels are ready 🎬", `${job.name} · ${ok} reel${ok > 1 ? "s" : ""}`);
+  S.cur = null; renderQueue(); return ok;
 }
-async function saveReel(t, res, dur, name, phone) {
+
+// ------------------------------------------------ save + ready panel
+async function saveReel(job, t, res, dur) {
+  const rec = { title: t.title, templateId: t.id, size: res.blob.size, dur, audio: res.audioCodec, created: Date.now(), blob: res.blob };
   try {
-    const key = slug(name) + "|" + phone.replace(/\D/g, "");
-    const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); const pid = ex ? ex.id : DB.uid();
-    await DB.putProject({ id: pid, key, name: rawName(), phone, logoBlob: S.logoBlob, logoName: S.logoName, mode: S.mode, logoW: S.logoW, autoW: S.autoW, box: $("optBox").checked,
-      clipBlob: S.clipBlob, clipName: S.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
-    await DB.putReel({ id: DB.uid(), projectId: pid, templateId: t.id, title: t.title, blob: res.blob, size: res.blob.size, dur, audio: res.audioCodec, created: Date.now() });
-    S.projectId = pid; refreshProjects(); $("projDot").classList.remove("hide");
-  } catch (e) { console.warn("save failed", e); toast("Reel is ready, but saving to Projects failed"); }
+    const key = slug(job.name) + "|" + job.phone.replace(/\D/g, "");
+    const all = await DB.listProjects(); const ex = all.find((p) => p.key === key); const pid = ex ? ex.id : uid();
+    await DB.putProject({ id: pid, key, name: job.name, phone: job.phone, logoBlob: job.logoBlob, logoName: job.logoName, mode: job.mode, logoW: job.logoW, autoW: job.autoW, box: job.box,
+      clipBlob: job.clipBlob, clipName: job.clipName, created: ex ? ex.created : Date.now(), updated: Date.now() });
+    await DB.putReel({ id: uid(), projectId: pid, ...rec });
+  } catch (e) {
+    console.warn("save failed", e); toast("Reel is ready, but could not be saved to history");
+    const pid = "mem_" + slug(job.name); S.mem.push({ p: { id: pid, name: job.name, phone: job.phone, logoBlob: job.logoBlob, updated: Date.now() }, r: { id: uid(), projectId: pid, ...rec } });
+  }
+  renderReady();
 }
-function addFailCard(title, why) {
-  const c = document.createElement("div"); c.className = "card rcard";
-  c.innerHTML = `<h2><span class="num">${icon("x", 13)}</span>${esc(title)}<small>failed</small></h2><p class="hint warn">${esc(why)}. Try again with Fast 720p, with only this reel selected, and keep the screen on.</p>`;
-  const m = $("msgCard"); m ? $("results").insertBefore(c, m) : $("results").appendChild(c);
+async function renderReady() {
+  let projects = [], reelsBy = {};
+  try { projects = await DB.listProjects(); for (const p of projects) reelsBy[p.id] = await DB.listReels(p.id); } catch (e) { console.warn(e); }
+  for (const m of S.mem) { let p = projects.find((x) => x.id === m.p.id); if (!p) { p = m.p; projects.push(p); reelsBy[p.id] = []; } reelsBy[p.id].push(m.r); }
+  projects = projects.filter((p) => (reelsBy[p.id] || []).length || !String(p.id).startsWith("mem_"));
+  projects.sort((a, b) => Math.max(0, ...(reelsBy[b.id] || []).map((r) => r.created)) - Math.max(0, ...(reelsBy[a.id] || []).map((r) => r.created)) || b.updated - a.updated);
+  S.rurls.forEach((u) => URL.revokeObjectURL(u)); S.rurls = [];
+  const box = $("readyList"), total = projects.reduce((n, p) => n + (reelsBy[p.id] || []).length, 0);
+  $("rCount").textContent = total; $("rCount").classList.toggle("hide", !total); $("rSub").textContent = total ? `${total} reel${total > 1 ? "s" : ""} · ${projects.length} business${projects.length > 1 ? "es" : ""}` : "Finished reels appear here";
+  if (!projects.length) { box.innerHTML = `<div class="empty">${icon("inbox", 34)}<p>No reels yet.<br>Finished reels land here, ready to download.</p></div>`; return; }
+  if (!S.openInit) { S.openInit = true; projects.slice(0, 2).forEach((p) => S.open.add(p.id)); }
+  box.innerHTML = "";
+  projects.forEach((p, idx) => {
+    const reels = (reelsBy[p.id] || []).sort((a, b) => b.created - a.created), open = S.open.has(p.id);
+    const th = p.logoBlob ? (() => { const u = URL.createObjectURL(p.logoBlob); S.rurls.push(u); return `<img src="${u}" alt="">`; })() : icon("building-2", 18);
+    const g = document.createElement("div"); g.className = "grp"; g.dataset.id = p.id;
+    g.innerHTML = `<div class="gh"><div class="thumb">${th}</div><div class="tt"><b>${esc(p.name)}</b><small>${esc(p.phone)} · ${ago(reels[0] ? reels[0].created : p.updated)}</small></div><div class="cnt2">${icon("film", 13)}${reels.length}${icon(open ? "chevron-up" : "chevron-down", 15)}</div></div>`;
+    if (open) {
+      const gb = document.createElement("div"); gb.className = "gb";
+      gb.innerHTML = reels.map((r) => { const t = tplById(r.templateId); const poster = t ? `<img class="pz" src="${baseOf(t)}${t.poster}" alt="">` : "";
+        return `<div class="rrow" data-r="${r.id}">${poster}<div class="rt"><b>${esc(r.title)}</b><small>${mb(r.size)} · ${r.dur.toFixed(0)}s · ${ago(r.created)}</small></div>
+        <button class="btn ghost" data-a="play" title="Play">${icon("play", 14)}</button><a class="btn main2 ghost" data-a="dl" title="Download">${icon("download", 14)}</a><button class="btn ghost" data-a="sh" title="Share">${icon("share-2", 14)}</button><button class="btn danger" data-a="rm" title="Delete">${icon("trash-2", 13)}</button></div>`; }).join("");
+      const msg = S.msgs[p.id] || (S.msgs[p.id] = pickMessage(p.name));
+      gb.insertAdjacentHTML("beforeend", `<div class="msgbox"><em><span>WhatsApp message</span><small id="ml_${p.id}">${msg.length} chars</small></em><textarea rows="3" readonly id="mt_${p.id}">${esc(msg)}</textarea>
+        <div class="row"><button class="btn ghost" data-a="shuf">${icon("shuffle", 13)}New</button><button class="btn ghost" data-a="cpm">${icon("copy", 13)}Message</button><button class="btn ghost" data-a="cpt">${icon("phone", 13)}${esc(intlPhone(p.phone) || "Number")}</button></div></div>
+        <div class="row"><button class="btn ghost" data-a="more">${icon("wand-sparkles", 14)}Make more reels</button><button class="btn danger" data-a="del" style="flex:.4">${icon("trash-2", 13)}</button></div>`);
+      g.appendChild(gb);
+      reels.forEach((r) => { const a = gb.querySelector(`[data-r="${r.id}"] [data-a="dl"]`); if (a) { const u = URL.createObjectURL(r.blob); S.rurls.push(u); a.href = u; a.download = `${slug(p.name)}_${r.templateId}.mp4`; } });
+      g._p = p; g._reels = reels;
+    }
+    g.querySelector(".gh").addEventListener("click", () => { S.open.has(p.id) ? S.open.delete(p.id) : S.open.add(p.id); renderReady(); });
+    box.appendChild(g);
+  });
 }
-function addResultCard(it) {
-  const url = URL.createObjectURL(it.blob); S.urls.push(url);
-  const c = document.createElement("div"); c.className = "card rcard";
-  const warn = it.audio === "opus" ? "This browser used Opus audio. If WhatsApp has no sound, make the reel in Chrome." : !it.audio ? "This browser can't encode audio, so the reel has no sound. Use Chrome or Edge." : "";
-  c.innerHTML = `<h2 class="ok"><span class="num">${icon("check", 13)}</span>${esc(it.title)}<small>${mb(it.blob.size)} · ${it.dur.toFixed(0)}s</small></h2>
-    <video class="rvid" src="${url}" controls playsinline preload="metadata"></video>
-    <div class="row"><a class="btn main" href="${url}" download="${it.file}">${icon("download", 15)}Download</a><button class="btn ghost" data-share>${icon("share-2", 15)}Share</button></div>
-    ${warn ? `<p class="hint warn">${warn}</p>` : ""}`;
-  c.querySelector("[data-share]").addEventListener("click", () => shareBlob(it.blob, it.file));
-  const m = $("msgCard"); m ? $("results").insertBefore(c, m) : $("results").appendChild(c);
-}
-function addMessageCard(name, phone) {
-  const m = document.createElement("div"); m.className = "card rcard msg"; m.id = "msgCard";
-  m.innerHTML = `<h2><span class="num">${icon("message-circle", 13)}</span>WhatsApp message<small id="msgLen"></small></h2>
-    <textarea id="msg" rows="4" readonly></textarea>
-    <div class="row"><button class="btn ghost" id="shuf">${icon("shuffle", 14)}New wording</button><button class="btn ghost" id="cpMsg">${icon("copy", 14)}Copy</button></div>
-    <div class="row"><button class="btn ghost" id="cpTel">${icon("phone", 14)}Copy ${esc(intlPhone(phone) || "number")}</button></div>`;
-  $("results").appendChild(m);
-  const set = () => { const t = pickMessage(name); $("msg").value = t; $("msgLen").textContent = t.length + " chars"; }; set();
-  $("shuf").onclick = set; $("cpMsg").onclick = () => copy($("msg").value, "Message copied"); $("cpTel").onclick = () => copy(intlPhone(phone), "Number copied");
-}
+$("readyList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]"); if (!b || b.dataset.a === "dl") return; const g = b.closest(".grp"); if (!g || !g._p) return; const p = g._p, a = b.dataset.a;
+  const row = b.closest(".rrow"), r = row && g._reels.find((x) => x.id === row.dataset.r), file = r && `${slug(p.name)}_${r.templateId}.mp4`;
+  if (a === "play") { let v = row.nextElementSibling; if (v && v.tagName === "VIDEO") { v.remove(); return; } v = document.createElement("video"); v.className = "rvid"; v.controls = true; v.playsInline = true; const u = URL.createObjectURL(r.blob); S.rurls.push(u); v.src = u; row.after(v); v.play().catch(() => {}); }
+  else if (a === "sh") shareBlob(r.blob, file);
+  else if (a === "rm") { if (String(p.id).startsWith("mem_")) S.mem = S.mem.filter((m) => m.r.id !== r.id); else await DB.delReel(r.id); renderReady(); }
+  else if (a === "del") { if (confirm(`Delete "${p.name}" and its reels?`)) { S.mem = S.mem.filter((m) => m.p.id !== p.id); if (!String(p.id).startsWith("mem_")) await DB.delProject(p.id); renderReady(); } }
+  else if (a === "shuf") { const m = (S.msgs[p.id] = pickMessage(p.name)); $("mt_" + p.id).value = m; $("ml_" + p.id).textContent = m.length + " chars"; }
+  else if (a === "cpm") copy($("mt_" + p.id).value, "Message copied");
+  else if (a === "cpt") copy(intlPhone(p.phone), "Number copied");
+  else if (a === "more") loadProject(p);
+});
 async function shareBlob(blob, file) {
   try { const f = new File([blob], file, { type: "video/mp4" });
     if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: file });
@@ -219,50 +299,17 @@ async function shareBlob(blob, file) {
   } catch (e) { if (e.name !== "AbortError") toast("Share failed"); }
 }
 async function copy(txt, ok) { try { await navigator.clipboard.writeText(txt); } catch (e) { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } toast(ok); }
-
-// ------------------------------------------------ projects
-async function refreshProjects() {
-  const list = await DB.listProjects(), box = $("projList"); box.innerHTML = "";
-  if (!list.length) { box.innerHTML = `<div class="empty">${icon("folder-open", 34)}<p>No projects yet.<br>Reels you make are saved here with the logo, voice and phone.</p></div>`; return; }
-  for (const p of list) {
-    const reels = await DB.listReels(p.id), el = document.createElement("div"); el.className = "proj"; el.dataset.id = p.id;
-    const th = p.logoBlob ? `<img src="${URL.createObjectURL(p.logoBlob)}" alt="">` : icon("building-2", 20);
-    el.innerHTML = `<div class="ph"><div class="thumb">${th}</div><div class="tt"><b>${esc(p.name)}</b><small>${esc(p.phone)} · ${ago(p.updated)}</small></div><div class="cnt">${icon("film", 14)}${reels.length}</div></div><div class="pbody hide"></div>`;
-    el.querySelector(".ph").addEventListener("click", () => openProject(el, p));
-    box.appendChild(el);
-  }
-}
-async function openProject(el, p) {
-  const body = el.querySelector(".pbody"); if (!body.classList.contains("hide")) return body.classList.add("hide");
-  const reels = (await DB.listReels(p.id)).sort((a, b) => b.created - a.created);
-  body.innerHTML = (reels.length ? reels.map((r) => `<div class="rrow" data-r="${r.id}"><div class="rt"><b>${esc(r.title)}</b><small>${mb(r.size)} · ${r.dur.toFixed(0)}s · ${ago(r.created)}</small></div>
-      <button class="btn ghost" data-a="play">${icon("play", 14)}</button><button class="btn ghost" data-a="dl">${icon("download", 14)}</button><button class="btn ghost" data-a="sh">${icon("share-2", 14)}</button><button class="btn danger" data-a="rm">${icon("trash-2", 14)}</button></div>`).join("") : `<p class="hint">No saved reels yet.</p>`)
-    + `<div class="row"><button class="btn main" data-a="more">${icon("wand-sparkles", 15)}Make more reels</button><button class="btn danger" data-a="del">${icon("trash-2", 14)}Delete</button></div>`;
-  body.classList.remove("hide");
-  body.onclick = async (e) => {
-    const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a, row = b.closest(".rrow"), r = row && reels.find((x) => x.id === row.dataset.r);
-    const file = r && `${slug(p.name)}_${r.templateId}.mp4`;
-    if (a === "play") { let v = row.nextElementSibling; if (v && v.tagName === "VIDEO") { v.remove(); return; } v = document.createElement("video"); v.className = "rvid"; v.controls = true; v.playsInline = true; v.src = URL.createObjectURL(r.blob); v.style.margin = "8px 0"; row.after(v); v.play().catch(() => {}); }
-    else if (a === "dl") { const x = document.createElement("a"); x.href = URL.createObjectURL(r.blob); x.download = file; x.click(); }
-    else if (a === "sh") shareBlob(r.blob, file);
-    else if (a === "rm") { await DB.delReel(r.id); refreshProjects(); toast("Reel deleted"); }
-    else if (a === "del") { if (confirm(`Delete project "${p.name}" and its reels?`)) { await DB.delProject(p.id); refreshProjects(); toast("Project deleted"); } }
-    else if (a === "more") loadProject(p);
-  };
-}
 async function loadProject(p) {
-  $("name").value = p.name; $("phone").value = p.phone; S.projectId = p.id; S.mode = p.mode || "asis"; S.autoW = p.autoW !== false; S.logoW = p.logoW || 700; S.tSet = false; $("optBox").checked = !!p.box;
+  $("name").value = p.name; $("phone").value = p.phone; S.mode = p.mode || "asis"; S.autoW = p.autoW !== false; S.logoW = p.logoW || 700; S.tSet = false; $("optBox").checked = !!p.box;
   [...$("modeChips").children].forEach((c) => c.classList.toggle("on", c.dataset.m === S.mode));
   if (p.logoBlob) { await onLogo(new File([p.logoBlob], p.logoName || "logo", { type: p.logoBlob.type })); if (!S.autoW) { S.logoW = p.logoW; $("logoW").value = p.logoW; $("logoWv").textContent = p.logoW; buildLogo(); } }
   if (p.clipBlob) await onClip(new File([p.clipBlob], p.clipName || "name clip", { type: p.clipBlob.type }));
-  show("vCreate"); toast("Project loaded. Pick the reels and generate."); window.scrollTo({ top: 0, behavior: "smooth" });
+  showPanel("pCreate"); toast("Loaded. Pick reels and add to queue.");
 }
 
 // ------------------------------------------------ wiring
-function show(v) { document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === v)); document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.v === v)); if (v === "vProj") { refreshProjects(); $("projDot").classList.add("hide"); } window.scrollTo({ top: 0 }); }
-document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) show(b.dataset.v); });
 dropWire($("logoDrop"), $("logoFile"), onLogo); dropWire($("clipDrop"), $("clipFile"), onClip);
-$("name").addEventListener("input", () => { S.projectId = null; refresh(); }); $("phone").addEventListener("input", refresh);
+$("name").addEventListener("input", refresh); $("phone").addEventListener("input", refresh);
 $("phone").addEventListener("blur", () => { $("phone").value = fmtPhone($("phone").value); refresh(); });
 $("logoMore").addEventListener("click", () => { $("logoOpts").classList.toggle("hide"); $("logoMore").classList.toggle("open"); });
 $("modeChips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.mode = b.dataset.m; [...$("modeChips").children].forEach((c) => c.classList.toggle("on", c === b)); S.autoW = true; buildLogo(); });
@@ -272,8 +319,8 @@ $("logoAuto").addEventListener("click", () => { S.autoW = true; buildLogo(); });
 $("qChips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.k = +b.dataset.k; [...$("qChips").children].forEach((c) => c.classList.toggle("on", c === b)); });
 $("scrub").addEventListener("input", () => { [...$("marks").children].forEach((c) => c.classList.remove("on")); drawPrev(); });
 $("marks").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !S.reel) return; $("scrub").value = S.reel.marks[b.dataset.t]; [...$("marks").children].forEach((c) => c.classList.toggle("on", c === b)); drawPrev(); });
-$("go").addEventListener("click", generate);
-$("cancel").addEventListener("click", () => S.abort && S.abort.abort());
+$("go").addEventListener("click", addToQueue);
+$("optAuto").addEventListener("change", () => { localStorage.setItem("auto", $("optAuto").checked ? "1" : "0"); if ($("optAuto").checked && !S.busy) runQueue(); });
 $("optNotify").addEventListener("change", async () => { if ($("optNotify").checked) { const p = await PWA.askNotify(); if (p !== "granted") { $("optNotify").checked = false; toast(p === "unsupported" ? "Notifications aren't supported here" : "Notifications are blocked in browser settings"); } } localStorage.setItem("notify", $("optNotify").checked ? "1" : "0"); });
 $("installBtn").addEventListener("click", async () => { if (PWA.canPrompt()) { if (await PWA.promptInstall()) toast("Installed"); } else $("iosSheet").classList.remove("hide"); });
 $("iosClose").addEventListener("click", () => $("iosSheet").classList.add("hide"));
