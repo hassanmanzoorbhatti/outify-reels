@@ -21,6 +21,7 @@
   <div class="brand"><span class="mark" data-i="clapperboard" data-s="17"></span><div><b>Reel Maker</b><small>by FatStar</small></div></div>
   <div class="topr">
     <span class="statpill hide" id="statPill"><i></i><span id="statTxt"></span></span>
+    <button class="icon-btn" id="voiceBtn" type="button"><span data-i="mic" data-s="14"></span>Voice</button>
     <button class="icon-btn hide" id="installBtn" type="button"><span data-i="smartphone" data-s="15"></span>Install</button>
   </div>
 </header>
@@ -48,6 +49,7 @@
           <div class="thumb pl" id="clipThumb"><span data-i="mic" data-s="20"></span></div>
           <div class="tt"><b>Name voice</b><small id="clipInfo">ElevenLabs mp3</small></div></div>
       </div>
+      <label class="sw"><input type="checkbox" id="optVoice"><i></i><span>Make name voice automatically (ElevenLabs)</span></label>
       <audio id="clipAudio" class="hide" controls></audio>
       <button class="linkbtn hide" id="logoMore" type="button"><span data-i="sliders-horizontal" data-s="13"></span>Logo style &amp; size<span class="chev" data-i="chevron-down" data-s="13"></span></button>
       <div id="logoOpts" class="hide">
@@ -116,7 +118,13 @@
 <div class="sheet hide" id="iosSheet"><div class="sheet-in"><b>Install on iPhone / iPad</b>
   <p>Tap <span class="kbd">Share</span> in Safari, then <span class="kbd">Add to Home Screen</span>. It opens like a normal app.</p>
   <button class="btn ghost" id="iosClose" type="button">Got it</button></div></div>
+<div class="sheet hide" id="voiceSheet"><div class="sheet-in"><b>Auto name voice</b>
+  <p>Uses your ElevenLabs key saved safely on Vercel. Pick the same voice as your reels.</p>
+  <label class="fld"><em>Voice ID</em><input id="voiceId" type="text" placeholder="ElevenLabs voice ID" autocomplete="off"></label>
+  <label class="fld"><em>App PIN (if you set one on Vercel)</em><input id="appPin" type="text" placeholder="PIN" autocomplete="off"></label>
+  <div class="row" style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost" id="voiceTest" type="button">Test voice</button><button class="btn" id="voiceSave" type="button">Save</button></div>
+  <audio id="voiceAudio" class="hide" controls style="width:100%;margin-top:10px"></audio></div></div>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/app.js?v=7"></script>
+<script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>

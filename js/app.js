@@ -109,13 +109,13 @@ function resetForm() {
 
 // ------------------------------------------------ preview (left panel)
 let rebuildT = 0;
-const readyToAdd = () => !!(rawName() && $("phone").value.trim() && S.logoCanvas && S.clip);
+const readyToAdd = () => !!(rawName() && $("phone").value.trim() && S.logoCanvas && (S.clip || $("optVoice").checked));
 function refresh() {
   const ok = readyToAdd(), n = S.sel.size;
   $("go").disabled = !ok || !supported(); $("goTxt").textContent = n > 1 ? `Add to queue · ${n} reels` : "Add to queue";
   $("selInfo").textContent = n + " selected";
-  if (supported()) { $("goHint").classList.remove("warn"); $("goHint").textContent = ok ? (S.busy ? "Rendering now. This one will wait in the queue." : "Ready to add.") : "Add name, phone, logo and voice clip."; }
-  const filled = [rawName(), $("phone").value.trim(), S.logoCanvas, S.clip].filter(Boolean).length;
+  if (supported()) { $("goHint").classList.remove("warn"); $("goHint").textContent = ok ? (S.busy ? "Rendering now. This one will wait in the queue." : "Ready to add.") : "Add name, phone and logo, plus a voice clip."; }
+  const filled = [rawName(), $("phone").value.trim(), S.logoCanvas, S.clip || $("optVoice").checked].filter(Boolean).length;
   $("cCount").classList.toggle("hide", !filled); $("cCount").textContent = filled + "/4";
   clearTimeout(rebuildT); rebuildT = setTimeout(rebuild, 120);
 }
@@ -123,7 +123,7 @@ function rebuild() {
   const pc = $("prevCard");
   if (S.busy) { if (readyToAdd()) { pc.classList.remove("hide"); $("prevNote").classList.remove("hide"); } return; }
   $("prevNote").classList.add("hide");
-  if (!readyToAdd() || !S.ready[firstTpl().id]) { pc.classList.add("hide"); return; }
+  if (!readyToAdd() || !S.clip || !S.ready[firstTpl().id]) { pc.classList.add("hide"); return; }
   const t = firstTpl(), A = S.assets[t.id], phone = fmtPhone($("phone").value);
   try {
     const vo = buildVoiceover(S.tplSamples[t.id], A.words, S.clip);
@@ -142,8 +142,20 @@ function drawPrev() {
 }
 
 // ------------------------------------------------ queue
-function addToQueue() {
+async function genVoice(text) {
+  const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, voiceId: localStorage.getItem("voiceId") || "", pin: localStorage.getItem("appPin") || "" }) });
+  if (!r.ok) { let m = "Voice failed"; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+  return await r.blob();
+}
+async function addToQueue() {
   if (!readyToAdd()) return;
+  if (!S.clip) {
+    if (!localStorage.getItem("voiceId")) { $("voiceSheet").classList.remove("hide"); return toast("Add your voice ID first"); }
+    $("go").disabled = true; $("goTxt").textContent = "Making voice…";
+    try { const blob = await genVoice(rawName()); await onClip(new File([blob], rawName() + " voice.mp3", { type: "audio/mpeg" })); }
+    catch (e) { refresh(); return toast(e.message); }
+  }
   const job = { id: uid(), name: rawName(), phone: fmtPhone($("phone").value), logoBlob: S.logoBlob, logoName: S.logoName, logoUrl: URL.createObjectURL(S.logoBlob),
     logoCanvas: S.logoCanvas, clip: S.clip, clipBlob: S.clipBlob, clipName: S.clipName, mode: S.mode, logoW: S.logoW, autoW: S.autoW, box: $("optBox").checked,
     tpls: [...S.sel], k: S.k, status: "queued", reels: [...S.sel].map((id) => ({ id, status: "wait" })), p: 0 };
@@ -320,6 +332,13 @@ $("qChips").addEventListener("click", (e) => { const b = e.target.closest("butto
 $("scrub").addEventListener("input", () => { [...$("marks").children].forEach((c) => c.classList.remove("on")); drawPrev(); });
 $("marks").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || !S.reel) return; $("scrub").value = S.reel.marks[b.dataset.t]; [...$("marks").children].forEach((c) => c.classList.toggle("on", c === b)); drawPrev(); });
 $("go").addEventListener("click", addToQueue);
+$("optVoice").addEventListener("change", () => { localStorage.setItem("autoVoice", $("optVoice").checked ? "1" : "0"); refresh(); });
+$("optVoice").checked = localStorage.getItem("autoVoice") === "1";
+$("voiceBtn").addEventListener("click", () => { $("voiceId").value = localStorage.getItem("voiceId") || ""; $("appPin").value = localStorage.getItem("appPin") || ""; $("voiceSheet").classList.remove("hide"); });
+const saveVoice = () => { localStorage.setItem("voiceId", $("voiceId").value.trim()); localStorage.setItem("appPin", $("appPin").value.trim()); };
+$("voiceSave").addEventListener("click", () => { saveVoice(); $("voiceSheet").classList.add("hide"); toast("Saved"); });
+$("voiceSheet").addEventListener("click", (e) => { if (e.target.id === "voiceSheet") $("voiceSheet").classList.add("hide"); });
+$("voiceTest").addEventListener("click", async () => { saveVoice(); $("voiceTest").disabled = true; try { const b = await genVoice(rawName() || "Smith and Sons Plumbing"); const au = $("voiceAudio"); au.src = URL.createObjectURL(b); au.classList.remove("hide"); au.play().catch(() => {}); } catch (e) { toast(e.message); } $("voiceTest").disabled = false; });
 $("optAuto").addEventListener("change", () => { localStorage.setItem("auto", $("optAuto").checked ? "1" : "0"); if ($("optAuto").checked && !S.busy) runQueue(); });
 $("optNotify").addEventListener("change", async () => { if ($("optNotify").checked) { const p = await PWA.askNotify(); if (p !== "granted") { $("optNotify").checked = false; toast(p === "unsupported" ? "Notifications aren't supported here" : "Notifications are blocked in browser settings"); } } localStorage.setItem("notify", $("optNotify").checked ? "1" : "0"); });
 $("installBtn").addEventListener("click", async () => { if (PWA.canPrompt()) { if (await PWA.promptInstall()) toast("Installed"); } else $("iosSheet").classList.remove("hide"); });
