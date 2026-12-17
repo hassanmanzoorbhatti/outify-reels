@@ -6,6 +6,7 @@ import { icon, hydrate } from "./icons.js";
 import * as DB from "./db.js?v=5";
 import { pickMessage } from "./messages.js?v=7";
 import * as PWA from "./pwa.js";
+import { makeWhatsAppSafe, closeRemux } from "./remux.js?v=1";
 
 const $ = (id) => document.getElementById(id);
 const S = { assets: {}, tplSamples: {}, sel: new Set([TEMPLATES[0].id]), logoImg: null, logoBlob: null, logoName: "", logoCanvas: null, mode: "asis", logoW: 700, autoW: true,
@@ -198,7 +199,7 @@ async function runQueue() {
   try {
     while (!S.paused) { const job = S.queue.find((j) => j.status === "queued"); if (!job) break; made += await runJob(job); }
   } finally {
-    S.busy = false; S.cur = null; lock && lock.release().catch(() => {}); releaseAll();
+    S.busy = false; S.cur = null; lock && lock.release().catch(() => {}); releaseAll(); closeRemux();
     $("nowCard").classList.add("hide"); renderQueue();
     if (made) toast(`${made} reel${made > 1 ? "s" : ""} ready`);
     try { await ensureTemplate(firstTpl()); } catch (e) {}
@@ -225,6 +226,8 @@ async function runJob(job) {
           if (p > 0.02 && p < 1) { const left = (sec / p - sec) + (n - i - 1) * (sec / p); $("eta").textContent = left > 90 ? Math.ceil(left / 60) + " min left" : Math.ceil(left) + " s left"; }
           if (cv) lx.drawImage(cv, 0, 0, 144, 256);
         } });
+        try { $("eta").textContent = "Finishing for WhatsApp…"; res.blob = await makeWhatsAppSafe(res.blob); res.audioCodec = "aac"; }
+        catch (e) { console.warn("remux failed", e); toast("Could not optimise for WhatsApp, saved as is"); }
         await saveReel(job, t, res, dur); rs.status = "done"; ok++; done = true;
       } catch (e) {
         if (e.message === "Cancelled") { cancelled = true; break; }
