@@ -1,5 +1,5 @@
 // Reel Maker service worker: app works offline after first visit; code is network-first so updates arrive quickly, big assets cache-first.
-const V = "rm-v8";
+const V = "rm-v9";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(V).then((c) => c.addAll(["./", "index.html", "style.css", "manifest.webmanifest", "icons/icon-192.png"]).catch(() => {}))); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

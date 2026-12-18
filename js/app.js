@@ -1,11 +1,11 @@
 import { TEMPLATES, baseOf } from "../templates/index.js";
 import { decodeMono, buildVoiceover, SR } from "./audio.js";
-import { prepareLogo, autoLogoW } from "./logoprep.js?v=4";
+import { prepareLogo, autoLogoW } from "./logoprep.js?v=5";
 import { encodeReel, supported } from "./encode.js?v=5";
 import { renderInWorker, workerOk } from "./render.js?v=1";
 import { icon, hydrate } from "./icons.js";
 import * as DB from "./db.js?v=6";
-import { pickMessage } from "./messages.js?v=7";
+import { pickMessage } from "./messages.js?v=8";
 import * as PWA from "./pwa.js";
 import { makeWhatsAppSafe, closeRemux } from "./remux.js?v=1";
 

@@ -154,8 +154,8 @@ export function prepareLogo(img, mode) {
   ox.drawImage(c, x0, y0, cw, ch, 0, 0, W, H); o.mode = mode; return o;
 }
 /** suggested on-screen width of the logo (px of 1080) from its shape */
-// Default logo size: about 12% of the video height (10-13%), never wider than 760 of the 1080 px width.
+// Default logo size: about 10% of the video height, never wider than 760 of the 1080 px width.
 export function autoLogoW(c) {
-  const asp = c.width / c.height; let w = asp * 235;
-  w = Math.max(240, Math.min(760, w)); return Math.round(w / 10) * 10;
+  const asp = c.width / c.height; let w = asp * 192;
+  w = Math.max(192, Math.min(760, w)); return Math.round(w / 10) * 10;
 }
