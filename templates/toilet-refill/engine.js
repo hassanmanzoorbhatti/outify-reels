@@ -1,3 +1,4 @@
+import { mkCanvas, fontSet } from "../../js/cv.js";
 // Browser port of the original reel renderer. All coordinates are 1080x1920 units.
 // frame(t) is a pure function of t; sprites stay ImageBitmaps (never copied into canvases).
 const W = 1080, H = 1920, FONT = "ReelPoppins";
@@ -6,7 +7,7 @@ const NAVY = "rgb(12,40,100)", RED = "rgb(214,28,35)", INK = "rgb(30,34,50)";
 export async function loadAssets(base, onProgress, images) {
   const get = async (p) => { const r = await fetch(`${base}assets/${p}`); if (!r.ok) throw new Error(`Missing ${p}`); return r; };
   const face = new FontFace(FONT, await (await get("Poppins-Bold.ttf")).arrayBuffer());
-  await face.load(); document.fonts.add(face);
+  await face.load(); fontSet().add(face);
   const img = {}; let done = 0;
   await Promise.all(images.map(async (f) => {
     img[f.replace(/\.\w+$/, "")] = await createImageBitmap(await (await get(f)).blob());
@@ -30,7 +31,7 @@ export class Reel {
     this.PW = Math.round(W * this.k); this.PH = Math.round(H * this.k);
     this.name = String(opts.name || "YOUR BUSINESS").trim().toUpperCase();
     this.phone = String(opts.phone || "").trim();
-    this.canvas = document.createElement("canvas"); this.canvas.width = this.PW; this.canvas.height = this.PH;
+    this.canvas = mkCanvas(); this.canvas.width = this.PW; this.canvas.height = this.PH;
     this.ctx = this.canvas.getContext("2d");
     const edits = opts.edits || [], S = assets.scene;
     // template time -> final time

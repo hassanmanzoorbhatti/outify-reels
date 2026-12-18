@@ -6,6 +6,8 @@ export const supported = () => typeof VideoEncoder !== "undefined" && typeof Vid
 const withTimeout = (pr, ms, msg) => Promise.race([pr, new Promise((_, rj) => setTimeout(() => rj(new Error(msg)), ms))]);
 const yieldUI = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 
+const waitDequeue = (enc) => new Promise((res) => { let d = false; const f = () => { if (d) return; d = true; enc.removeEventListener("dequeue", f); res(); }; enc.addEventListener("dequeue", f); setTimeout(f, 40); });
+
 async function pickVideo(w, h, bitrate) {
   for (const codec of ["avc1.640029", "avc1.4d0029", "avc1.64001f", "avc1.42001f", "avc1.42E01F"]) {
     const cfg = { codec, width: w, height: h, bitrate, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" };
@@ -40,7 +42,7 @@ export async function encodeReel(reel, samples, { bitrate = 2_200_000, onProgres
     const cv = reel.frame(i / FPS);
     const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
     venc.encode(vf, { keyFrame: i % 60 === 0 }); vf.close();
-    { const w0 = performance.now(); while (venc.encodeQueueSize > 6) { if (performance.now() - w0 > 30000) throw new Error("Video encoder stalled"); await new Promise((r) => setTimeout(r, 4)); } }
+    { const w0 = performance.now(); while (venc.encodeQueueSize > 6) { if (performance.now() - w0 > 120000) throw new Error("Video encoder stalled"); await waitDequeue(venc); } }
     if (i % 3 === 0) { onProgress && onProgress(i / total, (performance.now() - t0) / 1000, cv); await yieldUI(); }
   }
   try { await withTimeout(venc.flush(), 45000, "Video encoder stalled"); } finally { try { venc.close(); } catch (e) {} }

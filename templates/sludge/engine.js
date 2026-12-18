@@ -1,3 +1,4 @@
+import { mkCanvas, fontSet } from "../../js/cv.js";
 // Reel engine: canvas port of the Python compositor (reel_render.py). Logical canvas is 1080x1920; `k` scales output.
 export const W = 1080, H = 1920, FPS = 30;
 const FONT = "PoppinsBold";
@@ -32,7 +33,7 @@ export async function loadAssets(base, onProgress) {
 
 export async function loadFonts(base) {
   const f = new FontFace(FONT, `url(${base}fonts/Poppins-Bold.ttf)`, { weight: "700" });
-  await f.load(); document.fonts.add(f);
+  await f.load(); fontSet().add(f);
 }
 
 // ---------------------------------------------------------------- helpers: blur, canvases
@@ -53,13 +54,13 @@ const blur3 = (a, w, h, r) => { for (let i = 0; i < 3; i++) { a = boxBlur1(a, w,
 
 function makeShadow(sp) {
   const pad = 36, w = sp.w + pad * 2, h = sp.h + pad * 2;
-  const t = document.createElement("canvas"); t.width = sp.w; t.height = sp.h;
+  const t = mkCanvas(); t.width = sp.w; t.height = sp.h;
   const tc = t.getContext("2d", { willReadFrequently: true }); tc.drawImage(sp.c, 0, 0);
   const d = tc.getImageData(0, 0, sp.w, sp.h).data;
   let a = new Float32Array(w * h);
   for (let y = 0; y < sp.h; y++) for (let x = 0; x < sp.w; x++) a[(y + pad) * w + x + pad] = d[(y * sp.w + x) * 4 + 3];
   a = blur3(a, w, h, 11);
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const c = mkCanvas(); c.width = w; c.height = h;
   const cc = c.getContext("2d"); const id = cc.createImageData(w, h);
   for (let i = 0; i < w * h; i++) id.data[i * 4 + 3] = Math.min(255, a[i] * 0.34);
   cc.putImageData(id, 0, 0);
@@ -73,12 +74,12 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 function makeLabel(text, col, size = 118) {
-  const m = document.createElement("canvas").getContext("2d");
+  const m = mkCanvas().getContext("2d");
   m.font = `700 ${size}px ${FONT}`;
   const mt = m.measureText(text);
   const tw = mt.actualBoundingBoxLeft + mt.actualBoundingBoxRight, th = mt.actualBoundingBoxAscent + mt.actualBoundingBoxDescent;
   const pad = 38, w = tw + pad * 2, h = th + pad * 1.5, S = 2;
-  const c = document.createElement("canvas"); c.width = Math.floor(w * S) + 40; c.height = Math.floor(h * S) + 40;
+  const c = mkCanvas(); c.width = Math.floor(w * S) + 40; c.height = Math.floor(h * S) + 40;
   const x = c.getContext("2d");
   roundRectPath(x, 20, 20, w * S, h * S, Math.floor(h * S / 2.6));
   x.fillStyle = col; x.fill();
@@ -90,7 +91,7 @@ function makeLabel(text, col, size = 118) {
 }
 
 function makeNoSign(sz = 700) {
-  const c = document.createElement("canvas"); c.width = c.height = sz; const x = c.getContext("2d");
+  const c = mkCanvas(); c.width = c.height = sz; const x = c.getContext("2d");
   const mm = 30, wd = 62, cc = sz / 2, rad = sz / 2 - mm - wd / 2;
   x.strokeStyle = "rgb(215,25,32)"; x.lineWidth = wd; x.beginPath(); x.arc(cc, cc, rad, 0, Math.PI * 2); x.stroke();
   const r = rad * 0.707; x.beginPath(); x.moveTo(cc - r, cc - r); x.lineTo(cc + r, cc + r); x.stroke();
@@ -98,7 +99,7 @@ function makeNoSign(sz = 700) {
 }
 
 export function fitNameLines(name, maxW = 940) {
-  const m = document.createElement("canvas").getContext("2d"); m.font = `700 64px ${FONT}`;
+  const m = mkCanvas().getContext("2d"); m.font = `700 64px ${FONT}`;
   const wd = (s) => m.measureText(s).width;
   if (wd(name) <= maxW) return { lines: [name], size: 64 };
   const words = name.split(/\s+/); let best = null;
@@ -112,10 +113,10 @@ export function fitNameLines(name, maxW = 940) {
 }
 
 function makeCaption(lines, hl, size = 64) {
-  const m = document.createElement("canvas").getContext("2d"); m.font = `700 ${size}px ${FONT}`;
+  const m = mkCanvas().getContext("2d"); m.font = `700 ${size}px ${FONT}`;
   const lh = Math.floor(size * 1.25), widths = lines.map((l) => m.measureText(l).width);
   const wmax = Math.ceil(Math.max(...widths)) + 80, hh = lh * lines.length + 90;
-  const c = document.createElement("canvas"); c.width = wmax; c.height = hh; const x = c.getContext("2d");
+  const c = mkCanvas(); c.width = wmax; c.height = hh; const x = c.getContext("2d");
   x.font = `700 ${size}px ${FONT}`; x.textBaseline = "middle"; x.textAlign = "left"; x.lineJoin = "round"; x.miterLimit = 2;
   const hlw = hl ? hl.toLowerCase().split(/\s+/) : [];
   lines.forEach((l, i) => {
@@ -139,7 +140,7 @@ export class Reel {
     this.name = opts.name; this.phone = opts.phone; this.logo = opts.logo; this.logoW = opts.logoW || 720;
     this.edits = opts.edits; this.DUR = opts.dur;
     this.cache = {}; this.capCache = {}; this.dots = {};
-    const mk = () => { const c = document.createElement("canvas"); c.width = this.PW; c.height = this.PH; return c; };
+    const mk = () => { const c = mkCanvas(); c.width = this.PW; c.height = this.PH; return c; };
     this.main = mk(); this.cA = mk(); this.cB = mk(); this.cT = mk();
     this.mx = this.main.getContext("2d"); this.ax = this.cA.getContext("2d"); this.bx = this.cB.getContext("2d"); this.tx = this.cT.getContext("2d");
     for (const x of [this.mx, this.ax, this.bx, this.tx]) { x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; }
@@ -151,7 +152,7 @@ export class Reel {
 
   buildVan() {
     const lg = this.logo, van = this.A.spr.service_van;
-    const c = document.createElement("canvas"); c.width = van.w; c.height = van.h; const x = c.getContext("2d");
+    const c = mkCanvas(); c.width = van.w; c.height = van.h; const x = c.getContext("2d");
     x.drawImage(van.c, 0, 0);
     const panel = [110, 60, 640, 205], pw = panel[2] - panel[0], ph = panel[3] - panel[1];
     const s = Math.min(pw * 0.94 / lg.width, ph * 0.94 / lg.height), lw = Math.floor(lg.width * s), lh = Math.floor(lg.height * s);
@@ -330,7 +331,7 @@ export class Reel {
   }
 
   buildVignette() {
-    const w = 216, h = 384, c = document.createElement("canvas"); c.width = w; c.height = h;
+    const w = 216, h = 384, c = mkCanvas(); c.width = w; c.height = h;
     const x = c.getContext("2d"), id = x.createImageData(w, h);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const px = (i + 0.5) / w * W, py = (j + 0.5) / h * H;
@@ -355,7 +356,7 @@ export class Reel {
   dot(r, col) {
     r = Math.floor(r); const key = r + col.join(",");
     if (!this.dots[key]) {
-      const n = 2 * r + 1, c = document.createElement("canvas"); c.width = c.height = n; const x = c.getContext("2d"), id = x.createImageData(n, n);
+      const n = 2 * r + 1, c = mkCanvas(); c.width = c.height = n; const x = c.getContext("2d"), id = x.createImageData(n, n);
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const d = Math.hypot(i - r, j - r) / r, a = Math.pow(Math.max(0, Math.min(1, 1.15 - d)), 1.2), o = (j * n + i) * 4;
         id.data[o] = col[0]; id.data[o + 1] = col[1]; id.data[o + 2] = col[2]; id.data[o + 3] = a * 255;
